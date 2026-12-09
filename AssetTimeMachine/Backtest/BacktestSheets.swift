@@ -149,7 +149,7 @@ struct BacktestDCACard: View {
         }
         .background(
             LinearGradient(
-                colors: [Color.white.opacity(0.04), AssetTheme.overlaySoft.opacity(0.3), Color.black.opacity(0.08)],
+                colors: [AssetTheme.overlaySoft.opacity(0.55), AssetTheme.overlaySoft.opacity(0.3), AssetTheme.border.opacity(0.18)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
@@ -159,7 +159,7 @@ struct BacktestDCACard: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.1), Color.white.opacity(0.02)],
+                        colors: [AssetTheme.border.opacity(0.65), AssetTheme.border.opacity(0.2)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -2306,7 +2306,7 @@ struct BacktestSelectionChip: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(isSelected ? Color.white.opacity(0.08) : AssetTheme.border.opacity(0.68), lineWidth: 1)
+                        .stroke(isSelected ? AssetTheme.gold.opacity(0.45) : AssetTheme.border.opacity(0.68), lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)

@@ -688,7 +688,7 @@ private struct DashboardFreedomProgressBar: View {
                     )
                     .overlay {
                         Capsule()
-                            .stroke(Color.white.opacity(0.045), lineWidth: 1)
+                            .stroke(AssetTheme.border.opacity(0.35), lineWidth: 1)
                     }
 
                 if fillWidth > 0 {
