@@ -119,7 +119,7 @@ struct TodayPositionAdviceCard: View {
             scheduleSnapshotRefresh()
         }
         .onChange(of: relevantHistoryToken) { _, _ in
-            guard isActive, !adviceStore.isRefreshing, adviceStore.advice != nil else { return }
+            guard isActive, !adviceStore.isRefreshing else { return }
             Task { await refreshAdvice(force: false) }
         }
         .onChange(of: appLanguageStore.language) { _, _ in
@@ -165,11 +165,19 @@ struct TodayPositionAdviceCard: View {
                 Button {
                     Task { await refreshAdvice(force: true) }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(AppTypography.captionStrong)
-                        .foregroundStyle(AssetTheme.textSecondary)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+                    Group {
+                        if adviceStore.isRefreshing {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(AssetTheme.gold)
+                        } else {
+                            Image(systemName: "arrow.clockwise")
+                                .font(AppTypography.captionStrong)
+                                .foregroundStyle(AssetTheme.textSecondary)
+                        }
+                    }
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .disabled(adviceStore.isRefreshing || !isActive)

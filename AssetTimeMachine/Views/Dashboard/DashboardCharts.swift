@@ -227,6 +227,7 @@ struct DashboardAllocationChart: View {
 
 private extension Double {
     func dashboardCompactCurrencyString() -> String {
+        guard isFinite else { return "¥0" }
         let formatter = AppFormatterCache.compactNumberFormatter(maxFractionDigits: 1)
         let absoluteValue = abs(self)
         let sign = self < 0 ? "-" : ""
@@ -256,8 +257,8 @@ private extension Double {
             }
         }
 
-        let number = formatter.string(from: NSNumber(value: self)) ?? "0"
-        return "¥\(number)"
+        let number = formatter.string(from: NSNumber(value: absoluteValue)) ?? "0"
+        return "\(sign)¥\(number)"
     }
 }
 
@@ -908,6 +909,26 @@ struct DashboardFreedomSection: View {
         }
         .onAppear {
             syncParameterTexts()
+        }
+        .onChange(of: monthlyExpense) { _, newValue in
+            if focusedField != .monthlyExpense {
+                monthlyExpenseText = formatCurrencyInput(newValue)
+            }
+        }
+        .onChange(of: monthlySalary) { _, newValue in
+            if focusedField != .monthlySalary {
+                monthlySalaryText = formatCurrencyInput(newValue)
+            }
+        }
+        .onChange(of: inflationRate) { _, newValue in
+            if focusedField != .inflationRate {
+                inflationRateText = formatPercentInput(newValue)
+            }
+        }
+        .onChange(of: annualReturnRate) { _, newValue in
+            if focusedField != .annualReturnRate {
+                annualReturnRateText = formatPercentInput(newValue)
+            }
         }
         .onChange(of: focusedField) { oldValue, _ in
             if let oldValue {

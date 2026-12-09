@@ -2111,7 +2111,13 @@ private struct BacktestStaticExposureChart: View, Equatable {
             && lhs.yMaximum == rhs.yMaximum
             && lhs.yAxisValues == rhs.yAxisValues
             && lhs.chartPoints.count == rhs.chartPoints.count
+            && lhs.chartPoints.first?.date == rhs.chartPoints.first?.date
+            && lhs.chartPoints.last?.date == rhs.chartPoints.last?.date
+            && lhs.chartPoints.first?.ratio == rhs.chartPoints.first?.ratio
+            && lhs.chartPoints.last?.ratio == rhs.chartPoints.last?.ratio
             && lhs.sampledAssetSeries.count == rhs.sampledAssetSeries.count
+            && lhs.sampledAssetSeries.map(\.symbol) == rhs.sampledAssetSeries.map(\.symbol)
+            && lhs.sampledAssetSeries.map(\.points.last?.ratio) == rhs.sampledAssetSeries.map(\.points.last?.ratio)
     }
 
     @ChartContentBuilder

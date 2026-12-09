@@ -90,16 +90,22 @@ enum AppFormatterCache {
 
 extension Double {
     func currencyString(code: String = "CNY") -> String {
+        guard isFinite else {
+            let formatter = AppFormatterCache.currencyFormatter(code: code)
+            return formatter.string(from: 0) ?? "0.00"
+        }
         let formatter = AppFormatterCache.currencyFormatter(code: code)
         return formatter.string(from: NSNumber(value: self)) ?? String(format: "%.2f", self)
     }
 
     func plainNumberString() -> String {
+        guard isFinite else { return "0" }
         let formatter = AppFormatterCache.plainNumberFormatter()
         return formatter.string(from: NSNumber(value: self)) ?? String(self)
     }
 
     func compactNumberString(maxFractionDigits: Int = 1, currencyCode: String? = nil) -> String {
+        guard isFinite else { return "0" }
         let formatter = AppFormatterCache.compactNumberFormatter(maxFractionDigits: maxFractionDigits)
 
         let absValue = abs(self)

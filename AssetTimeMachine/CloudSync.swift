@@ -558,6 +558,7 @@ final class AssetTimeMachineCloudStore: ObservableObject {
     private let localOwnerAccountKey = "assettimemachine.cloud.localOwnerAccountID"
     private let accountResetRequiredKey = "assettimemachine.cloud.accountResetRequired"
     private var currentAccountID: String?
+    private var pendingTokenRefreshTask: Task<AssetTimeMachineCloudToken, Error>?
     private let isolatedTest: Bool
     private let tokenStore: CloudTokenStore
     private var cachedAccessToken: String?
@@ -2022,12 +2023,23 @@ final class AssetTimeMachineCloudStore: ObservableObject {
                 throw error
             }
             guard let refreshToken, !refreshToken.isEmpty else {
+                clearTokens()
+                currentUser = nil
+                backups = []
                 throw error
             }
 
             do {
-                let refreshedToken = try await AssetTimeMachineCloudAPI.refresh(refreshToken: refreshToken)
-                try saveTokens(refreshedToken, fallbackRefreshToken: refreshToken)
+                let refreshedToken: AssetTimeMachineCloudToken
+                if let existingTask = pendingTokenRefreshTask {
+                    refreshedToken = try await existingTask.value
+                } else {
+                    let task = Task { try await AssetTimeMachineCloudAPI.refresh(refreshToken: refreshToken) }
+                    pendingTokenRefreshTask = task
+                    defer { pendingTokenRefreshTask = nil }
+                    refreshedToken = try await task.value
+                    try saveTokens(refreshedToken, fallbackRefreshToken: refreshToken)
+                }
                 return try await operation(refreshedToken.accessToken)
             } catch {
                 if (error as NSError).code == 401 {

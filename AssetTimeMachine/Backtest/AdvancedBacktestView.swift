@@ -41,6 +41,7 @@ struct AdvancedBacktestView: View {
     @State private var isLoadingRequiredHistory = false
     @State private var backtestRunStage: BacktestRunStage?
     @State private var pendingRefreshTask: Task<Void, Never>?
+    @State private var pendingHistoryRefreshTask: Task<Void, Never>?
     @State private var pendingDataCacheTask: Task<Void, Never>?
     @State private var pendingReportComputationTask: Task<AdvancedBacktestComputationResult, Never>?
     @State private var pendingOptimizationComputationTask: Task<[AdvancedBacktestCandidate], Never>?
@@ -577,10 +578,12 @@ struct AdvancedBacktestView: View {
             return
         }
 
+        pendingHistoryRefreshTask?.cancel()
         isRefreshingReport = false
         isLoadingRequiredHistory = true
         backtestRunStage = .loadingHistory
-        Task {
+        pendingHistoryRefreshTask = Task {
+            defer { pendingHistoryRefreshTask = nil }
             await marketStore.refreshHistory(for: relevantHistorySymbols)
             await MainActor.run { isLoadingRequiredHistory = false }
             guard !Task.isCancelled else { return }
@@ -645,6 +648,8 @@ struct AdvancedBacktestView: View {
 
     @MainActor
     private func cancelPendingAdvancedBacktestTasks() {
+        pendingHistoryRefreshTask?.cancel()
+        pendingHistoryRefreshTask = nil
         pendingRefreshTask?.cancel()
         pendingDataCacheTask?.cancel()
         pendingReportComputationTask?.cancel()

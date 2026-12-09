@@ -6,6 +6,7 @@ import UserNotifications
 struct SettingsView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var appLanguageStore: AppLanguageStore
     @AppStorage(AssetChangePreferences.key, store: AssetChangePreferences.defaults) private var assetChangeColorRaw = AssetChangeColorScheme.region.rawValue
     @AppStorage(AppAppearanceMode.defaultsKey) private var appearanceModeRawValue: String = AppAppearanceMode.system.rawValue
@@ -194,15 +195,19 @@ struct SettingsView: View {
                 presentPreviewSheetIfRequested()
                 #endif
             }
+            .onChange(of: scenePhase) { _, newPhase in
+                guard newPhase == .active, isActive else { return }
+                Task { await reloadNotificationStatus() }
+            }
             .onChange(of: notificationEnabled) { _, _ in
                 Task {
-                    try? await Task.sleep(for: .milliseconds(300))
+                    try? await Task.sleep(for: .milliseconds(500))
                     await reloadNotificationStatus()
                 }
             }
             .onChange(of: strategyNotificationEnabled) { _, _ in
                 Task {
-                    try? await Task.sleep(for: .milliseconds(300))
+                    try? await Task.sleep(for: .milliseconds(500))
                     await reloadNotificationStatus()
                 }
             }

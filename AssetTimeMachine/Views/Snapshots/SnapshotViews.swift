@@ -152,7 +152,8 @@ struct SnapshotListView: View {
     @Query private var categories: [AssetCategory]
 
     @State private var currentSnapshotID: UUID?
-    @State private var didPrepare = false
+    @State private var lastPreparedDay: Date?
+    private var didPrepare: Bool { lastPreparedDay != nil }
     @State private var isPreparingInitialSnapshot = false
     @State private var showsSnapshotArchive = false
     @State private var showsAddAssetItemSheet = false
@@ -453,6 +454,13 @@ struct SnapshotListView: View {
             finishAssetEditorDraft()
             finishRecordEditorDraft()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            guard isActive else { return }
+            Task {
+                await prepareSnapshotIfNeeded()
+                refreshCachedListLayout()
+            }
+        }
         #if DEBUG
         .task(id: debugAutoPricedItem?.id) {
             guard isActive else { return }
@@ -660,20 +668,23 @@ struct SnapshotListView: View {
 
     @MainActor
     private func prepareSnapshotIfNeeded() async {
-        guard !didPrepare else { return }
-        didPrepare = true
+        if let lastPreparedDay, Calendar.current.isDateInToday(lastPreparedDay) {
+            return
+        }
+        lastPreparedDay = .now
         isPreparingInitialSnapshot = true
         defer { isPreparingInitialSnapshot = false }
 
         do {
             try SeedDataService.seedDefaultCategoriesIfNeeded(in: modelContext)
             let snapshot = try SnapshotService.createSnapshot(on: .now, inheritPrevious: true, createMissingEntries: true, in: modelContext)
-            if currentSnapshotID == nil {
+            if currentSnapshotID == nil || !(currentSnapshot.map { Calendar.current.isDateInToday($0.date) } ?? false) {
                 currentSnapshotID = snapshot.id
             }
             refreshCachedListLayout()
             await SnapshotAnchorService.captureLiveAnchorsIfPossible(for: snapshot, marketStore: marketStore, in: modelContext)
         } catch {
+            lastPreparedDay = nil
             print("[AssetTimeMachine] prepare snapshot failed: \(error)")
         }
     }
@@ -747,7 +758,11 @@ struct SnapshotListView: View {
             } else {
                 try? await Task.sleep(nanoseconds: delayNanoseconds)
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled,
+                  isActive,
+                  editingRecordItem == nil,
+                  editingAssetItem == nil,
+                  !showsAddAssetItemSheet else { return }
             await syncAutoRatesIfPossible()
         }
     }
@@ -1399,9 +1414,6 @@ struct RecordItemDropDelegate: DropDelegate {
     }
 
     func dropExited(info: DropInfo) {
-        if draggedItemID == targetItem.id {
-            draggedItemID = nil
-        }
     }
 }
 
@@ -3364,9 +3376,7 @@ struct RecordValueEditorSheet: View {
                 unitPrice = autoRate
                 unitPriceText = autoRate.recordInputString()
             } else {
-                unitPrice = normalizedReadonlyNumber(from: unitPriceText)
-                    ?? snapshot.entries.first(where: { $0.item?.id == item.id })?.unitPrice
-                    ?? item.latestEntry?.unitPrice
+                unitPrice = try validatedNumber(from: unitPriceText, fieldName: AppLocalization.string("参考单价"))
             }
             try SnapshotService.upsertEntry(snapshot: snapshot, item: item, quantity: quantity, unitPrice: unitPrice, in: modelContext)
         }
