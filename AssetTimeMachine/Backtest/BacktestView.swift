@@ -1545,7 +1545,7 @@ struct BacktestAllocationCard: View {
         }
         .background(
             LinearGradient(
-                colors: [Color.white.opacity(0.04), AssetTheme.overlaySoft.opacity(0.3), Color.black.opacity(0.08)],
+                colors: [AssetTheme.overlaySoft.opacity(0.55), AssetTheme.overlaySoft.opacity(0.3), AssetTheme.border.opacity(0.18)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
@@ -1555,7 +1555,7 @@ struct BacktestAllocationCard: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.1), Color.white.opacity(0.02)],
+                        colors: [AssetTheme.border.opacity(0.65), AssetTheme.border.opacity(0.2)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),

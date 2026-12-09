@@ -1036,7 +1036,7 @@ struct RecordPageHero: View {
             Rectangle()
                 .fill(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.06), AssetTheme.border.opacity(0.08)],
+                        colors: [AssetTheme.border.opacity(0.45), AssetTheme.border.opacity(0.12)],
                         startPoint: .leading,
                         endPoint: .trailing
                     )
@@ -2914,7 +2914,7 @@ struct RecordValueEditorSheet: View {
 
             if item.valuationMethod == .quantityAndUnitPrice {
                 Rectangle()
-                    .fill(Color.white.opacity(0.12))
+                    .fill(AssetTheme.border.opacity(0.55))
                     .frame(height: 1)
                     .padding(.horizontal, quickEditorPadding)
 
@@ -2934,7 +2934,7 @@ struct RecordValueEditorSheet: View {
             panelShape
                 .stroke(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.16), AssetTheme.gold.opacity(0.08)],
+                        colors: [AssetTheme.border.opacity(0.75), AssetTheme.gold.opacity(0.18)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -3269,7 +3269,7 @@ struct RecordValueEditorSheet: View {
                 .padding(.bottom, 5)
                 .overlay(alignment: .bottom) {
                     Rectangle()
-                        .fill(Color.white.opacity(0.14))
+                        .fill(AssetTheme.border.opacity(0.65))
                         .frame(height: 1)
                 }
             }
