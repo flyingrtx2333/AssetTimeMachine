@@ -583,11 +583,13 @@ struct AdvancedBacktestView: View {
         isLoadingRequiredHistory = true
         backtestRunStage = .loadingHistory
         pendingHistoryRefreshTask = Task {
-            defer { pendingHistoryRefreshTask = nil }
+            defer {
+                if !Task.isCancelled { pendingHistoryRefreshTask = nil }
+            }
             await marketStore.refreshHistory(for: relevantHistorySymbols)
-            await MainActor.run { isLoadingRequiredHistory = false }
             guard !Task.isCancelled else { return }
             await MainActor.run {
+                isLoadingRequiredHistory = false
                 guard isActive, hasStartedBacktest else { return }
                 scheduleAdvancedDataCacheRefresh(force: true)
                 scheduleRefresh(delayNanoseconds: 0, saveRecord: true)

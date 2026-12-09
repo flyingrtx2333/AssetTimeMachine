@@ -2106,18 +2106,20 @@ private struct BacktestStaticExposureChart: View, Equatable {
     var onSelectionChange: ((Date?) -> Void)? = nil
 
     static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.resolvedDateDomain == rhs.resolvedDateDomain
+        func samePoint(_ lhs: BacktestExposurePoint, _ rhs: BacktestExposurePoint) -> Bool {
+            lhs.date == rhs.date && lhs.ratio == rhs.ratio && lhs.sequence == rhs.sequence
+        }
+
+        return lhs.resolvedDateDomain == rhs.resolvedDateDomain
             && lhs.effectiveVisibleSeriesIDs == rhs.effectiveVisibleSeriesIDs
             && lhs.yMaximum == rhs.yMaximum
             && lhs.yAxisValues == rhs.yAxisValues
-            && lhs.chartPoints.count == rhs.chartPoints.count
-            && lhs.chartPoints.first?.date == rhs.chartPoints.first?.date
-            && lhs.chartPoints.last?.date == rhs.chartPoints.last?.date
-            && lhs.chartPoints.first?.ratio == rhs.chartPoints.first?.ratio
-            && lhs.chartPoints.last?.ratio == rhs.chartPoints.last?.ratio
-            && lhs.sampledAssetSeries.count == rhs.sampledAssetSeries.count
-            && lhs.sampledAssetSeries.map(\.symbol) == rhs.sampledAssetSeries.map(\.symbol)
-            && lhs.sampledAssetSeries.map(\.points.last?.ratio) == rhs.sampledAssetSeries.map(\.points.last?.ratio)
+            && lhs.assetColors == rhs.assetColors
+            && lhs.chartPoints.elementsEqual(rhs.chartPoints, by: samePoint)
+            && lhs.sampledAssetSeries.elementsEqual(rhs.sampledAssetSeries) { left, right in
+                left.symbol == right.symbol
+                    && left.points.elementsEqual(right.points, by: samePoint)
+            }
     }
 
     @ChartContentBuilder
