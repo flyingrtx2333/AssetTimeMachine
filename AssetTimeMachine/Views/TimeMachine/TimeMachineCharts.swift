@@ -862,7 +862,8 @@ struct TimeMachineHeroTrendCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .backgroundPreferenceValue(TimeMachineSelectionGuideAnchorKey.self) { anchors in
             GeometryReader { geometry in
-                if let rulerBounds = anchors.rulerBounds,
+                if selectedDate != nil,
+                   let rulerBounds = anchors.rulerBounds,
                    let chartBounds = anchors.chartBounds {
                     let rulerFrame = geometry[rulerBounds]
                     let chartFrame = geometry[chartBounds]
@@ -882,7 +883,8 @@ struct TimeMachineHeroTrendCard: View {
         }
         .overlayPreferenceValue(TimeMachineSelectionGuideAnchorKey.self) { anchors in
             GeometryReader { geometry in
-                if let rulerBounds = anchors.rulerBounds,
+                if selectedDate != nil,
+                   let rulerBounds = anchors.rulerBounds,
                    let chartBounds = anchors.chartBounds {
                     let rulerFrame = geometry[rulerBounds]
                     let chartFrame = geometry[chartBounds]
@@ -1420,18 +1422,10 @@ private struct TimeMachineDateRuler: View {
 
     private func updateSelection(at x: CGFloat, width: CGFloat) {
         guard !points.isEmpty else { return }
-        let availableWidth = max(
-            width
-                - TimeMachineSelectionGuideLayout.plotLeadingInset
-                - TimeMachineSelectionGuideLayout.plotTrailingInset,
-            1
-        )
-        let progress = min(
-            max((x - TimeMachineSelectionGuideLayout.plotLeadingInset) / availableWidth, 0),
-            1
-        )
-        let index = min(max(Int((Double(points.count - 1) * Double(progress)).rounded()), 0), points.count - 1)
-        selectedDate = points[index].date
+        let progress = min(max(x / max(width, 1), 0), 1)
+        let duration = max(lastDate.timeIntervalSince(firstDate), 1)
+        let targetDate = firstDate.addingTimeInterval(duration * Double(progress))
+        selectedDate = nearestChartPoint(points, to: targetDate, date: \.date)?.date ?? points.last?.date
     }
 
     private func rulerLabel(for date: Date, at index: Int) -> String {
@@ -1579,8 +1573,8 @@ struct TimeMachineMonthlySurplusCard: View {
             values: displayPoints.map(\.surplus)
         )
         self.axisDates = chartAxisDates(displayPoints.map(\.monthStart))
-        self._selectedDate = State(initialValue: displayPoints.last?.monthStart)
-        self._selectedAnnualDate = State(initialValue: annualPoints.last?.yearStart)
+        self._selectedDate = State(initialValue: nil)
+        self._selectedAnnualDate = State(initialValue: nil)
     }
 
     private enum SurplusGranularity: String, CaseIterable, Identifiable {

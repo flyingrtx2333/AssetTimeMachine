@@ -19,6 +19,7 @@ struct LocalRecordsTransferView: View {
     @State private var preview: LocalRecordsImportPreview?
     @State private var isBusy = false
     @State private var error: String?
+    @State private var previewError: String?
     @State private var message: String?
     @State private var showsCloudSync = false
 
@@ -102,14 +103,18 @@ struct LocalRecordsTransferView: View {
                             else { Text(AppLocalization.string("恢复这些记录")) }
                         }
                         .disabled(isBusy || cloudStore.isWorking)
-                        if let error { Text(error).foregroundStyle(AssetTheme.negative) }
+                        if let previewError { Text(previewError).foregroundStyle(AssetTheme.negative) }
                     }
                 }
                 .navigationTitle(AppLocalization.string("确认恢复"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(AppLocalization.string("取消")) { preview = nil }.disabled(isBusy)
+                        Button(AppLocalization.string("取消")) {
+                            previewError = nil
+                            preview = nil
+                        }
+                        .disabled(isBusy)
                     }
                 }
                 .interactiveDismissDisabled(isBusy)
@@ -150,6 +155,7 @@ struct LocalRecordsTransferView: View {
             defer { isBusy = false }
             do {
                 let payload = try await ImportExportService.readLocalImportJSON(at: url)
+                previewError = nil
                 preview = LocalRecordsImportPreview(filename: url.lastPathComponent, payload: payload)
             } catch { show(error) }
         }
@@ -157,14 +163,18 @@ struct LocalRecordsTransferView: View {
 
     private func restore(_ candidate: LocalRecordsImportPreview) {
         guard !isBusy else { return }
-        isBusy = true; error = nil; message = nil
+        isBusy = true; previewError = nil; message = nil
         Task {
             defer { isBusy = false }
             do {
                 try await cloudStore.restoreLocalRecords(candidate.payload, into: context)
                 preview = nil
                 message = AppLocalization.string("JSON 记录已恢复")
-            } catch { show(error) }
+            } catch {
+                guard (error as NSError).code != NSUserCancelledError else { return }
+                previewError = error is DecodingError
+                    ? AppLocalization.string("JSON 备份格式或数值无效") : error.localizedDescription
+            }
         }
     }
 }

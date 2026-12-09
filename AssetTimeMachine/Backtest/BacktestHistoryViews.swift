@@ -371,9 +371,11 @@ struct BacktestAllRecordsView: View {
             BacktestRecordBulkDeleteSheet(
                 records: filteredRecords,
                 onDelete: { recordsToDelete in
+                    let deletedIDs = Set(recordsToDelete.map(\.id))
+                    let allFilteredDeleted = Set(filteredRecords.map(\.id)).isSubset(of: deletedIDs)
                     onDeleteMany(recordsToDelete)
-                    selectedRecordIDs.subtract(recordsToDelete.map(\.id))
-                    if selectedRecordIDs.isEmpty && filteredRecords.isEmpty {
+                    selectedRecordIDs.subtract(deletedIDs)
+                    if selectedRecordIDs.isEmpty && allFilteredDeleted {
                         exitManaging()
                     }
                 }
@@ -391,6 +393,11 @@ struct BacktestAllRecordsView: View {
         }
         .onChange(of: selectedFilter) { _, _ in
             selectedRecordIDs = selectedRecordIDs.intersection(Set(filteredRecords.map(\.id)))
+        }
+        .onChange(of: filteredRecords.isEmpty) { _, isEmpty in
+            if isEmpty && isManaging {
+                exitManaging()
+            }
         }
     }
 
@@ -450,9 +457,10 @@ struct BacktestAllRecordsView: View {
     private func deleteSelectedRecords() {
         let targets = selectedRecords
         guard !targets.isEmpty else { return }
+        let allFilteredDeleted = Set(filteredRecords.map(\.id)).isSubset(of: Set(targets.map(\.id)))
         onDeleteMany(targets)
         selectedRecordIDs.removeAll()
-        if filteredRecords.isEmpty {
+        if allFilteredDeleted {
             exitManaging()
         }
     }
@@ -611,6 +619,7 @@ struct BacktestRecordBulkDeleteSheet: View {
     @State private var threshold: Double = 0.5
     @State private var thresholdText = "0.50"
     @State private var showsConfirm = false
+    @FocusState private var isThresholdFocused: Bool
 
     private var rule: BacktestRecordBulkDeleteRule {
         BacktestRecordBulkDeleteRule(metric: metric, comparator: comparator, threshold: threshold)
@@ -675,10 +684,16 @@ struct BacktestRecordBulkDeleteSheet: View {
                                 TextField(AppLocalization.string("输入阈值"), text: $thresholdText)
                                     .font(AppTypography.body)
                                     .keyboardType(.decimalPad)
+                                    .focused($isThresholdFocused)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
                                     .background(AssetTheme.overlaySoft, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                     .onSubmit(applyThresholdText)
+                                    .onChange(of: isThresholdFocused) { _, focused in
+                                        if !focused {
+                                            applyThresholdText()
+                                        }
+                                    }
                             }
                         }
                         .padding(18)
@@ -704,6 +719,7 @@ struct BacktestRecordBulkDeleteSheet: View {
                         .padding(.horizontal, 4)
 
                         Button {
+                            applyThresholdText()
                             showsConfirm = true
                         } label: {
                             HStack(spacing: 8) {
@@ -960,17 +976,6 @@ struct BacktestHistoryRow: View {
                     rowContent.contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    Button(role: .destructive, action: onDelete) {
-                        Label(AppLocalization.string("删除"), systemImage: "trash")
-                    }
-                }
-                .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    Button(action: onRestore) {
-                        Label(AppLocalization.string("恢复参数"), systemImage: "arrow.uturn.backward")
-                    }
-                    .tint(AssetTheme.gold)
-                }
                 .contextMenu {
                     Button(AppLocalization.string("恢复参数"), systemImage: "arrow.uturn.backward", action: onRestore)
                     Button(role: .destructive, action: onDelete) {

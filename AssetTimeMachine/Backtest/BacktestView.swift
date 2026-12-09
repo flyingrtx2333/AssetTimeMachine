@@ -163,6 +163,7 @@ struct BacktestView: View {
     @State private var lastBacktestDataCacheToken: Int?
     @State private var pendingBacktestDataRefreshTask: Task<Void, Never>?
     @State private var pendingBacktestComputationTask: Task<Void, Never>?
+    @State private var pendingHistoryRefreshTask: Task<Void, Never>?
     @State private var pendingBacktestRecordSaveTask: Task<Void, Never>?
     @State private var selectedBacktestRecord: BacktestRecord?
     @State private var activeAdvancedResult: AdvancedBacktestResultPresentation?
@@ -812,10 +813,12 @@ struct BacktestView: View {
 
     @MainActor
     private func startStandardBacktest() {
+        pendingHistoryRefreshTask?.cancel()
         hasStartedBacktest = true
         isBacktestLoading = true
         backtestRunStage = .loadingHistory
-        Task {
+        pendingHistoryRefreshTask = Task {
+            defer { pendingHistoryRefreshTask = nil }
             await marketStore.refreshHistory(for: relevantBacktestHistorySymbols)
             guard !Task.isCancelled else { return }
             await MainActor.run {
@@ -833,7 +836,9 @@ struct BacktestView: View {
 
     private func refreshRelevantStandardHistoryIfNeeded() {
         guard isActive else { return }
-        Task {
+        pendingHistoryRefreshTask?.cancel()
+        pendingHistoryRefreshTask = Task {
+            defer { pendingHistoryRefreshTask = nil }
             await marketStore.refreshHistory(for: relevantBacktestHistorySymbols)
             guard !Task.isCancelled else { return }
             await MainActor.run {
@@ -1244,6 +1249,10 @@ struct BacktestView: View {
     }
 
     private func resetBacktest() {
+        pendingHistoryRefreshTask?.cancel()
+        pendingHistoryRefreshTask = nil
+        pendingBacktestComputationTask?.cancel()
+        pendingBacktestComputationTask = nil
         backtestRefreshToken += 1
         hasStartedBacktest = false
         hasPlayedInitialBacktestAnimation = false

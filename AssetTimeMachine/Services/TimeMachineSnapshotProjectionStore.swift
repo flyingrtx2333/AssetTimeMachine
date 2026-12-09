@@ -655,7 +655,7 @@ enum TimeMachineSnapshotProjectionProcessor {
               let startDate = startDate(for: range, from: latestDate, calendar: calendar) else {
             return result
         }
-        return result.filter { $0.date >= startDate }
+        return result.filter { $0.yearStart >= startDate }
     }
 
     nonisolated private static func startDate(
