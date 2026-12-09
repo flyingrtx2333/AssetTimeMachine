@@ -818,7 +818,9 @@ struct BacktestView: View {
         isBacktestLoading = true
         backtestRunStage = .loadingHistory
         pendingHistoryRefreshTask = Task {
-            defer { pendingHistoryRefreshTask = nil }
+            defer {
+                if !Task.isCancelled { pendingHistoryRefreshTask = nil }
+            }
             await marketStore.refreshHistory(for: relevantBacktestHistorySymbols)
             guard !Task.isCancelled else { return }
             await MainActor.run {
@@ -838,7 +840,9 @@ struct BacktestView: View {
         guard isActive else { return }
         pendingHistoryRefreshTask?.cancel()
         pendingHistoryRefreshTask = Task {
-            defer { pendingHistoryRefreshTask = nil }
+            defer {
+                if !Task.isCancelled { pendingHistoryRefreshTask = nil }
+            }
             await marketStore.refreshHistory(for: relevantBacktestHistorySymbols)
             guard !Task.isCancelled else { return }
             await MainActor.run {
