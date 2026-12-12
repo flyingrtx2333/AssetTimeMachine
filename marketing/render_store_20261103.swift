@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 
 // Typeset marketing around actual iOS screenshots. No UI or balances are redrawn.
 let root = URL(fileURLWithPath: CommandLine.arguments.dropFirst().first ?? "marketing/app-store/ios-refresh-20261103")
+let outputRoot = CommandLine.arguments.dropFirst(2).first.map { URL(fileURLWithPath: $0) } ?? root.appendingPathComponent("posters")
 let width = 1320, height = 2868
 let W = CGFloat(width), H = CGFloat(height)
 func color(_ hex: UInt32) -> NSColor {
@@ -68,13 +69,13 @@ func cover(_ locale: String, english: Bool) {
     let screenshot = image("dashboard", locale: locale)
     screenshot.draw(in: screen, from: .zero, operation: .sourceOver, fraction: 1)
     NSGraphicsContext.restoreGraphicsState()
-    headline(english ? ["Your wealth.", "In view."] : ["资产，", "心中有数。"], y: 215, english: english, size: english ? 171 : 188)
+    headline(english ? ["Your wealth.", "In view."] : ["资产，", "心中有数"], y: 215, english: english, size: english ? 171 : 188)
     text(english ? "Sample data" : "示例数据", x: 84, y: 2780, size: 24, ink: color(0x64665D), bold: false)
 }
 let files = ["01-wealth", "02-records", "03-time-machine", "04-daily-changes", "05-gold-equivalent"]
 for locale in ["zh-Hans", "en-US"] {
     let english = locale == "en-US"
-    let out = root.appendingPathComponent("posters/\(locale)")
+    let out = outputRoot.appendingPathComponent(locale)
     try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
     for index in 0..<files.count {
         let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
@@ -87,22 +88,22 @@ for locale in ["zh-Hans", "en-US"] {
         switch index {
         case 0: cover(locale, english: english)
         case 1:
-            headline(english ? ["Every account.", "One place."] : ["账户，", "一本理清。"], y: 180, english: english)
+            headline(english ? ["Every account.", "One place."] : ["账户，", "一本理清"], y: 180, english: english)
             card(image("records", locale: locale), source: NSRect(x: 0, y: 205, width: 1320, height: 2190),
                  x: 96, y: 765, w: 1128, angle: -2)
             footer(english)
         case 2:
             card(image("time-machine", locale: locale), source: NSRect(x: 12, y: 205, width: 1296, height: 1575),
                  x: 72, y: 315, w: 1176, angle: 2)
-            headline(english ? ["Go back.", "See any day."] : ["每一天，", "都能回看。"], y: 2070, english: english)
+            headline(english ? ["Go back.", "See any day."] : ["每一天，", "都能回看"], y: 2070, english: english)
             footer(english)
         case 3:
-            headline(english ? ["Every change.", "Day by day."] : ["变化，", "一格一天。"], y: 180, english: english)
+            headline(english ? ["Every change.", "Day by day."] : ["变化，", "一格一天"], y: 180, english: english)
             card(image("calendar", locale: locale), source: NSRect(x: 0, y: 285, width: 1320, height: 1265),
                  x: 72, y: 1000, w: 1176, angle: -3)
             footer(english)
         default:
-            headline(english ? ["Your wealth.", "In grams of gold."] : ["同一份资产，", "值多少黄金。"], y: 180, english: english, size: english ? 143 : 172)
+            headline(english ? ["Your wealth.", "In grams of gold."] : ["同一份资产，", "值多少黄金"], y: 180, english: english, size: english ? 143 : 172)
             card(image("gold", locale: locale), source: NSRect(x: 12, y: 205, width: 1296, height: 1575),
                  x: 72, y: 940, w: 1176, angle: 2)
             footer(english)

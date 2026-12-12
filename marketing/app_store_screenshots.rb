@@ -63,7 +63,8 @@ def data(method, path, **kwargs)
 end
 
 def discover(create_version: false)
-  app = data(:get, "/v1/apps?filter[bundleId]=#{BUNDLE_ID}&limit=1").first
+  matches = data(:get, "/v1/apps?filter[bundleId]=#{BUNDLE_ID}&limit=200")
+  app = matches.find { |item| item.dig("attributes", "bundleId") == BUNDLE_ID }
   abort "App not found for #{BUNDLE_ID}" unless app
   versions = data(:get, "/v1/apps/#{app.fetch("id")}/appStoreVersions?filter[platform]=IOS&limit=50")
   desired = ENV["APP_STORE_VERSION"]
