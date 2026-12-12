@@ -1241,16 +1241,13 @@ private struct BacktestDateRuler: View {
                 )
                 .equatable()
 
-                ForEach(Array(labelDates.enumerated()), id: \.offset) { index, date in
-                    Text(rulerLabel(for: date, at: index))
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(AssetTheme.textSecondary.opacity(0.82))
-                        .lineLimit(1)
-                        .position(
-                            x: clampedLabelX(for: date, width: width),
-                            y: 5
-                        )
-                }
+                BacktestRulerLabelsView(
+                    labelDates: labelDates,
+                    dateDomain: dateDomain,
+                    width: width,
+                    localeIdentifier: AppLocalization.currentLocale.identifier
+                )
+                .equatable()
 
                 if selectedDate != nil {
                     Rectangle()
@@ -1330,10 +1327,6 @@ private struct BacktestDateRuler: View {
         return lowerBound...upperBound
     }
 
-    private func clampedLabelX(for date: Date, width: CGFloat) -> CGFloat {
-        min(max(xPosition(for: date, width: width), 28), width - 28)
-    }
-
     private func updateSelection(at x: CGFloat, width: CGFloat) {
         guard !points.isEmpty else { return }
         let plotRange = resolvedPlotRange(width: width)
@@ -1372,17 +1365,63 @@ private struct BacktestDateRuler: View {
             : next
     }
 
-    private func rulerLabel(for date: Date, at index: Int) -> String {
+}
+
+private struct BacktestRulerLabelsView: View, Equatable {
+    let labelDates: [Date]
+    let dateDomain: ClosedRange<Date>
+    let width: CGFloat
+    let localeIdentifier: String
+
+    private let items: [(x: CGFloat, title: String)]
+
+    init(
+        labelDates: [Date],
+        dateDomain: ClosedRange<Date>,
+        width: CGFloat,
+        localeIdentifier: String
+    ) {
+        self.labelDates = labelDates
+        self.dateDomain = dateDomain
+        self.width = width
+        self.localeIdentifier = localeIdentifier
+
+        let duration = max(dateDomain.upperBound.timeIntervalSince(dateDomain.lowerBound), 1)
         let calendar = Calendar.current
-        let changesYear = index > 0 && !calendar.isDate(
-            date,
-            equalTo: labelDates[index - 1],
-            toGranularity: .year
-        )
-        let format = index == 0 || changesYear
-            ? AppLocalization.string("yyyy年M月")
-            : AppLocalization.string("M月")
-        return AppFormatterCache.dateFormatter(format: format).string(from: date)
+        self.items = labelDates.enumerated().map { index, date in
+            let progress = min(max(date.timeIntervalSince(dateDomain.lowerBound) / duration, 0), 1)
+            let x = min(max(width * progress, 28), max(width - 28, 28))
+            let changesYear = index > 0 && !calendar.isDate(
+                date,
+                equalTo: labelDates[index - 1],
+                toGranularity: .year
+            )
+            let format = index == 0 || changesYear
+                ? AppLocalization.string("yyyy年M月")
+                : AppLocalization.string("M月")
+            let title = AppFormatterCache.dateFormatter(format: format, localeIdentifier: localeIdentifier).string(from: date)
+            return (x: x, title: title)
+        }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.labelDates == rhs.labelDates
+            && lhs.dateDomain == rhs.dateDomain
+            && lhs.width == rhs.width
+            && lhs.localeIdentifier == rhs.localeIdentifier
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                Text(item.title)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(AssetTheme.textSecondary.opacity(0.82))
+                    .lineLimit(1)
+                    .position(x: item.x, y: 5)
+            }
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -1794,6 +1833,7 @@ struct AdvancedBacktestCombinedChartSection: View {
             return items
         }
 
+        let visibleExposureIDs = effectiveVisibleExposureSeriesIDs
         var totalAssetRatio = 0.0
         for series in chartAssetExposureSeries {
             let seriesID = BacktestExposureSeriesKey.asset(series.symbol)
@@ -1802,7 +1842,7 @@ struct AdvancedBacktestCombinedChartSection: View {
             }
             let ratio = max(exposurePoint.ratio, 0)
             totalAssetRatio += ratio
-            guard effectiveVisibleExposureSeriesIDs.contains(seriesID) else { continue }
+            guard visibleExposureIDs.contains(seriesID) else { continue }
             items.append(
                 BacktestChartSelectionItem(
                     id: seriesID,
