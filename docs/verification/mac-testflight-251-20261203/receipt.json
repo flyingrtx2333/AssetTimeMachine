@@ -1,0 +1,33 @@
+{
+  "version": "1.15",
+  "build": "251",
+  "platform": "MAC_OS",
+  "bundleId": "com.flyingrtx.AssetTimeMachine.mac",
+  "source": "aae208b951177891762874136472827782e10604",
+  "appId": "6842266199",
+  "buildId": "5c17a98a-6035-4ef6-9468-fde435eb184f",
+  "deliveryId": "5c17a98a-6035-4ef6-9468-fde435eb184f",
+  "uploadState": {
+    "errors": [],
+    "warnings": [],
+    "infos": [],
+    "state": "COMPLETE"
+  },
+  "buildProcessingState": "VALID",
+  "buildAudienceType": "INTERNAL_ONLY",
+  "minimumOS": "15.0",
+  "internalBuildState": "IN_BETA_TESTING",
+  "internalGroup": "flyingrtx",
+  "testerCount": 1,
+  "pkg": "01-AssetTimeMachine.pkg",
+  "pkgSize": 21271551,
+  "pkgAppleMD5": "663C8D3F9F329427869E514FBA263E38",
+  "pkgSHA256": "ce7f7443bb129ad28dead7980e2e9b4f986c250edc05d9f7b25ccf5f9cccdcf1",
+  "serverArtifactMatched": true,
+  "localizedTestNotes": {
+    "zh-Hans": "原生 Mac 版首次内部测试。请验证已有资产记录的读取、Apple 登录和云同步，以及量化持仓建议中的资产价格走势。",
+    "zh-Hant": "原生 Mac 版首次內部測試。請驗證既有資產紀錄的讀取、Apple 登入與雲端同步，以及量化持倉建議中的資產價格走勢。",
+    "en-US": "First internal beta of the native Mac app. Please test access to existing asset records, Sign in with Apple, cloud sync, and asset price trends in position advice."
+  },
+  "checkedAt": "2026-12-03T03:34:03.891016+00:00"
+}
