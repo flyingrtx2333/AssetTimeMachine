@@ -88,11 +88,12 @@ struct DashboardAssetHero: View {
     }
 
     private var recentTrendChart: some View {
-        Chart {
+        let yDomain = recentValueDomain
+        return Chart {
             ForEach(recentPoints) { point in
                 AreaMark(
                     x: .value(AppLocalization.string("日期"), point.date),
-                    yStart: .value(AppLocalization.string("总资产"), recentValueDomain.lowerBound),
+                    yStart: .value(AppLocalization.string("总资产"), yDomain.lowerBound),
                     yEnd: .value(AppLocalization.string("总资产"), point.mainAssets)
                 )
                 .interpolationMethod(.catmullRom)
@@ -124,7 +125,7 @@ struct DashboardAssetHero: View {
         }
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
-        .chartYScale(domain: recentValueDomain)
+        .chartYScale(domain: yDomain)
         .chartLegend(.hidden)
         .clipped()
         .allowsHitTesting(false)
@@ -733,7 +734,7 @@ private struct DashboardFreedomProgressBar: View {
             }
         }
         .frame(height: 8)
-        .task(id: accessibilityReduceMotion) {
+        .task(id: "\(accessibilityReduceMotion)-\(clampedProgress)") {
             await updateSweepAnimation()
         }
     }
@@ -750,7 +751,7 @@ private struct DashboardFreedomProgressBar: View {
         await Task.yield()
         try? await Task.sleep(nanoseconds: 80_000_000)
         guard !Task.isCancelled else { return }
-        withAnimation(.linear(duration: 2.35).repeatForever(autoreverses: false)) {
+        withAnimation(.easeInOut(duration: 1.35)) {
             sweepProgress = 1
         }
     }
@@ -1565,7 +1566,19 @@ struct DashboardFreedomProjectionChart: View {
 
     private var displayPoints: [FinancialFreedomProjectionPoint] {
         let horizonMonths = selectedHorizon.months
-        return allPoints.filter { $0.monthOffset <= horizonMonths }
+        let filtered = allPoints.filter { $0.monthOffset <= horizonMonths }
+        let maxPoints = 120
+        guard filtered.count > maxPoints else { return filtered }
+
+        let strideStep = Double(filtered.count - 1) / Double(maxPoints - 1)
+        var indices = Set((0..<maxPoints).map { Int((Double($0) * strideStep).rounded()) })
+        indices.insert(0)
+        indices.insert(filtered.count - 1)
+        if case let .projected(months) = projection.status,
+           let crossingIndex = filtered.firstIndex(where: { $0.monthOffset == months }) {
+            indices.insert(crossingIndex)
+        }
+        return indices.sorted().map { filtered[$0] }
     }
 
     private var horizonDefaultKey: String {
@@ -1663,12 +1676,24 @@ struct DashboardFreedomProjectionChart: View {
     }
 
     private var freedomProjectionChart: some View {
-        ZStack {
+        let points = displayPoints
+        let yDomain = ChartLayoutSupport.paddedValueDomain(
+            values: points.flatMap { [$0.projectedPassiveIncome, $0.projectedMonthlyExpense] }
+        )
+        let xDomain: ClosedRange<Date> = {
+            guard let first = points.first?.date, let last = points.last?.date else {
+                let now = Date()
+                return now...now
+            }
+            return first...last
+        }()
+
+        return ZStack {
             Chart {
-                ForEach(displayPoints) { point in
+                ForEach(points) { point in
                     AreaMark(
                         x: .value(AppLocalization.string("日期"), point.date),
-                        yStart: .value(AppLocalization.string("预计被动收入"), valueDomain.lowerBound),
+                        yStart: .value(AppLocalization.string("预计被动收入"), yDomain.lowerBound),
                         yEnd: .value(AppLocalization.string("预计被动收入"), point.projectedPassiveIncome)
                     )
                     .interpolationMethod(.monotone)
@@ -1684,7 +1709,7 @@ struct DashboardFreedomProjectionChart: View {
                     )
                 }
 
-                ForEach(displayPoints) { point in
+                ForEach(points) { point in
                     LineMark(
                         x: .value(AppLocalization.string("日期"), point.date),
                         y: .value(AppLocalization.string("预计被动收入"), point.projectedPassiveIncome)
@@ -1694,7 +1719,7 @@ struct DashboardFreedomProjectionChart: View {
                     .foregroundStyle(AssetTheme.positive)
                 }
 
-                ForEach(displayPoints) { point in
+                ForEach(points) { point in
                     LineMark(
                         x: .value(AppLocalization.string("日期"), point.date),
                         y: .value(AppLocalization.string("通胀后月开销"), point.projectedMonthlyExpense),
@@ -1721,7 +1746,7 @@ struct DashboardFreedomProjectionChart: View {
                     }
                 }
 
-                if let latestPoint = displayPoints.last {
+                if let latestPoint = points.last {
                     PointMark(
                         x: .value(AppLocalization.string("日期"), latestPoint.date),
                         y: .value(AppLocalization.string("预计被动收入"), latestPoint.projectedPassiveIncome)
@@ -1731,7 +1756,7 @@ struct DashboardFreedomProjectionChart: View {
                 }
             }
             .chartXScale(domain: xDomain)
-            .chartYScale(domain: valueDomain)
+            .chartYScale(domain: yDomain)
             .chartXAxis {
                 AxisMarks(values: xAxisDates) { _ in
                     AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75, dash: [2, 5]))
