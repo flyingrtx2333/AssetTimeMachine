@@ -35599,6 +35599,29 @@
         }
       }
     },
+    "净资产变动": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Net asset change"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "净资产变动"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "淨資產變動"
+          }
+        }
+      }
+    },
     "每日净资产变动": {
       "extractionState": "manual",
       "localizations": {

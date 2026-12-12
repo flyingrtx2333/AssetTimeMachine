@@ -11,6 +11,11 @@ private struct TrendVideoPreviewRequest: Identifiable {
     let rangeLabel: String
 }
 
+@MainActor
+private final class TimeMachineScrollState {
+    var isInProgress = false
+}
+
 struct TimeMachineView: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage("dashboard.amountsVisible", store: AppPrivacyPreferences.defaults) private var amountsVisible = true
@@ -36,7 +41,7 @@ struct TimeMachineView: View {
     @State private var pendingLiveMarketTrendRefreshTask: Task<Void, Never>?
     @State private var lastDetailTrendCardsCacheToken: Int?
     @State private var pendingVisualizationRefreshTask: Task<Void, Never>?
-    @State private var isScrollInProgress = false
+    @State private var scrollState = TimeMachineScrollState()
     @State private var modelSaveRevision = 0
     @State private var lastObservedStoreRevision: UInt64 = 0
     @State private var visibleTrendSeriesIDs: Set<String>
@@ -224,7 +229,7 @@ struct TimeMachineView: View {
 
     @MainActor
     private func waitForScrollIdle() async -> Bool {
-        while isScrollInProgress {
+        while scrollState.isInProgress {
             try? await Task.sleep(nanoseconds: 120_000_000)
             guard !Task.isCancelled, isActive else { return false }
         }
@@ -299,15 +304,13 @@ struct TimeMachineView: View {
         } else {
             timeline.visibleRange = nil
         }
-        if timeline.date == nil {
-            timeline.date = prepared.filteredTrendPoints.last?.date
-            #if DEBUG
-            if ProcessInfo.processInfo.arguments.contains("-timeMachineSelectChartPoint"),
-               !prepared.filteredTrendPoints.isEmpty {
-                timeline.date = prepared.filteredTrendPoints[prepared.filteredTrendPoints.count / 2].date
-            }
-            #endif
+        #if DEBUG
+        if lastVisualizationCacheToken == nil,
+           ProcessInfo.processInfo.arguments.contains("-timeMachineSelectChartPoint"),
+           !prepared.filteredTrendPoints.isEmpty {
+            timeline.date = prepared.filteredTrendPoints[prepared.filteredTrendPoints.count / 2].date
         }
+        #endif
         if let date = timeline.date,
            let point = nearestChartPoint(prepared.filteredTrendPoints, to: date, date: \.date) {
             timeline.date = point.date
@@ -776,6 +779,9 @@ struct TimeMachineView: View {
                                 LoadingStateCard(title: AppLocalization.string("时光机加载中"))
                             } else if !filteredTrendPoints.isEmpty {
                                 heroTrendSection
+                                TimeMachineSectionDivider()
+                                    .padding(.top, 4)
+                                    .padding(.bottom, 14)
                                 TimeMachineChangeCalendar(
                                     summaries: cachedSnapshotProjections,
                                     revision: lastSnapshotProjectionCacheToken ?? -1,
@@ -783,7 +789,6 @@ struct TimeMachineView: View {
                                     amountsVisible: amountsVisible,
                                     onOpenRecord: { openRecord(snapshotID: $0) }
                                 )
-                                .padding(.top, 16)
 
                                 if !monthlySurplusPoints.isEmpty || !annualSurplusPoints.isEmpty {
                                     TimeMachineSectionDivider()
@@ -809,7 +814,7 @@ struct TimeMachineView: View {
                         .padding(.bottom, TabScrollLayout.bottomPadding)
                     }
                     .onScrollPhaseChange { _, newPhase in
-                        isScrollInProgress = newPhase.isScrolling
+                        scrollState.isInProgress = newPhase.isScrolling
                     }
             }
             .toolbar(.hidden, for: .navigationBar)
