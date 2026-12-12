@@ -503,10 +503,20 @@ struct NativePanoramaTrend: View {
                     let totalPoint = point(latest, net: false), netPoint = point(latest, net: true)
                     Path { p in p.move(to: CGPoint(x: width, y: 0)); p.addLine(to: CGPoint(x: width, y: height)) }
                         .stroke(NativeHomeStyle.text.opacity(0.3), style: StrokeStyle(lineWidth: 0.7, dash: [4, 4]))
-                    if !compact && !netOnly && !goldAxisVisible { endpoint("总资产", latest.totalAssets, NativePalette.chartSecondary, point: totalPoint, width: width, height: height) }
                     if !compact && !goldAxisVisible {
+                        let limit = max(0, height - 36)
+                        let totalY = min(max(0, totalPoint.y * height - 23), limit)
+                        let netY = min(max(0, netPoint.y * height - 23), limit)
+                        let gap = min(42, limit)
+                        let upper = min(min(totalY, netY), limit - gap)
+                        let lower = max(max(totalY, netY), upper + gap)
+                        let totalAbove = totalPoint.y <= netPoint.y
+                        if !netOnly {
+                            endpoint("总资产", latest.totalAssets, NativePalette.chartSecondary, point: totalPoint,
+                                     width: width, height: height, labelY: totalAbove ? upper : lower)
+                        }
                         endpoint("净资产", latest.totalAssets - latest.totalLiabilities, NativeHomeStyle.accent, point: netPoint,
-                                 width: width, height: height, labelOffset: !netOnly && abs(totalPoint.y - netPoint.y) * height < 42 ? 42 : 0)
+                                 width: width, height: height, labelY: netOnly ? netY : (totalAbove ? lower : upper))
                     }
                     if hovered == nil, let selection, summaries.indices.contains(selection) {
                         Rectangle().fill(NativeHomeStyle.accent.opacity(0.45)).frame(width: 0.7, height: height)
@@ -609,7 +619,7 @@ struct NativePanoramaTrend: View {
             <= abs(summaries[low].date.timeIntervalSinceReferenceDate - target) ? low - 1 : low
     }
     private func endpoint(_ label: String, _ value: Double, _ color: Color, point: CGPoint,
-                          width: Double, height: Double, labelOffset: Double = 0) -> some View {
+                          width: Double, height: Double, labelY: Double) -> some View {
         ZStack(alignment: .topLeading) {
             Circle().fill(color).frame(width: 7, height: 7).offset(x: width - 3.5, y: point.y * height - 3.5)
             VStack(alignment: .leading, spacing: NativeStyle.Space.xxs) {
@@ -617,7 +627,7 @@ struct NativePanoramaTrend: View {
                 Text(value.formatted(.number.precision(.fractionLength(2)))).font(NativeStyle.FontRole.inputStrong).monospacedDigit()
                     .lineLimit(1).minimumScaleFactor(0.75).contentTransition(reduced ? .opacity : .numericText())
             }.foregroundStyle(color).frame(width: 80, alignment: .leading)
-                .offset(x: width + 13, y: min(max(0, point.y * height - 23 + labelOffset), height - 35))
+                .offset(x: width + 13, y: labelY)
         }
     }
 }

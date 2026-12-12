@@ -46,7 +46,9 @@ struct AssetChangeYear {
     let year: Int
     let days: [AssetChangeDay]
     let leadingDays: Int
-    let weeks: Int
+    let weekStarts: [Date]
+    var weeks: Int { weekStarts.count }
+    let recordedWeeks: ClosedRange<Int>?
     let maximumChange: Double
     private let intensityBreaks: [Double]
 
@@ -95,7 +97,14 @@ struct AssetChangeYear {
             day.snapshotID.map { ($0, index) }
         }, uniquingKeysWith: { _, last in last })
         leadingDays = (calendar.component(.weekday, from: start) + 5) % 7
-        weeks = (leadingDays + result.count + 6) / 7
+        let count = (leadingDays + result.count + 6) / 7
+        let monday = calendar.date(byAdding: .day, value: -leadingDays, to: start)!
+        weekStarts = (0..<count).map { calendar.date(byAdding: .weekOfYear, value: $0, to: monday)! }
+        if let first = indicesBySnapshot.values.min(), let last = indicesBySnapshot.values.max() {
+            recordedWeeks = ((first + leadingDays) / 7)...((last + leadingDays) / 7)
+        } else {
+            recordedWeeks = nil
+        }
         maximumChange = result.compactMap(\.change).map(abs).max() ?? 0
         let magnitudes = Array(Set(result.compactMap(\.change).map(abs).filter { $0 > 0 })).sorted()
         intensityBreaks = magnitudes.count > 1 ? (1...4).map { step in
@@ -132,7 +141,7 @@ struct AssetChangeYear {
 
 enum AssetChangeCellPresentation {
     static let width: CGFloat = 56
-    static let height: CGFloat = 40
+    static let height: CGFloat = 28
     static let gap: CGFloat = 4
     static let gridHeight: CGFloat = 18 + 7 * (height + gap)
 
@@ -141,10 +150,13 @@ enum AssetChangeCellPresentation {
         return max(1, (availableWidth - (columns - 1) * gap) / columns)
     }
 
-    static func leadingWeek(for selectedWeek: Int, totalWeeks: Int, availableWidth: CGFloat) -> Int {
+    static func leadingWeek(for selectedWeek: Int, totalWeeks: Int, availableWidth: CGFloat,
+                            recordedWeeks: ClosedRange<Int>? = nil) -> Int {
         let columns = max(1, Int((max(0, availableWidth) + gap) / (width + gap)))
-        // Choose the nearest whole column to center; clamp only at the year's edges.
-        return min(max(0, selectedWeek - columns / 2), max(0, totalWeeks - columns))
+        let first = min(selectedWeek, recordedWeeks?.lowerBound ?? 0)
+        let last = max(selectedWeek, recordedWeeks?.upperBound ?? totalWeeks - 1)
+        let leading = min(max(first, selectedWeek - columns / 2), max(first, last - columns + 1))
+        return min(max(0, leading), max(0, totalWeeks - columns))
     }
 
     static func text(_ change: Double, locale: Locale) -> String {

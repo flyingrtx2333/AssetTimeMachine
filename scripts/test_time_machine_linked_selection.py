@@ -25,10 +25,10 @@ def test_linked_selection():
     assert '@State private var timeline = TimeMachineSelection()' in page
     hero = chart[chart.index('struct TimeMachineHeroTrendCard:'):chart.index('private struct TimeMachineStaticHeroPlot:')]
     assert 'selectedDate.wrappedValue' not in hero and 'selection.date' not in block(hero, '    init(')
-    assert '.onChange(of: focusedWeek(data))' in calendar, 'Do not scroll on every probe update'
+    assert '.onChange(of: leadingWeek)' in calendar, 'Do not scroll on every probe update'
     assert '.disabled(day.snapshotID == nil)' in calendar
     session = '@Observable\n' + block(chart, 'final class TimeMachineSelection {')
-    follow = block(calendar, 'private func followSelection(').replace('private func', 'func', 1)
+    year = block(calendar, 'private var year:').replace('private var', 'var', 1)
     probe = block(hero, 'private var selectedPoint:').replace('private var', 'var', 1)
     sampling = chart[chart.index('        let displayPoints = evenlySampledItems('):chart.index('        self.displayPoints = displayPoints')]
     nearest = block(chart, 'func nearestChartPoint<T>')
@@ -38,8 +38,10 @@ import SwiftUI
 import Observation
 struct TimeMachineTrendPoint { let date: Date }
 ''' + session + '''
-final class CalendarHost { var year = 2026
-''' + follow + '''
+final class CalendarHost {
+ var selectedDate:Date?
+ var summaries:[TimeMachineTrendPoint]=[]
+''' + year + '''
 }
 final class Probe {
  var selectedDate:Date?
@@ -47,7 +49,7 @@ final class Probe {
  var latestPoint:TimeMachineTrendPoint { points.last! }
 ''' + probe + '''
 }
-func rendered(_ points:[TimeMachineTrendPoint]) -> [TimeMachineTrendPoint] {
+func rendered(_ orderedPoints:[TimeMachineTrendPoint]) -> [TimeMachineTrendPoint] {
 ''' + sampling + '''
  return displayPoints
 }
@@ -58,6 +60,7 @@ let points = (0..<800).map { TimeMachineTrendPoint(date:c.date(byAdding:.day,val
 let selection = TimeMachineSelection()
 selection.visibleRange = points[700].date...points[799].date
 var reveals=0; selection.revealAll = { reveals += 1 }
+precondition(selection.date == nil, "The chart starts without a probe")
 let chartInput=selection; let calendarInput=selection
 chartInput.select(points[750].date)
 precondition(calendarInput.date == points[750].date && reveals==0)
@@ -65,8 +68,8 @@ calendarInput.select(points[15].date)
 precondition(chartInput.date == points[15].date && reveals==1)
 calendarInput.select(points[15].date)
 precondition(reveals==1, "Repeated probe events must be deduplicated")
-let year=CalendarHost();year.followSelection(chartInput.date);precondition(year.year==2024)
-chartInput.select(points[750].date);year.followSelection(chartInput.date)
+let year=CalendarHost();year.selectedDate=chartInput.date;precondition(year.year==2024)
+chartInput.select(points[750].date);year.selectedDate=chartInput.date
 precondition(year.year==c.component(.year,from:points[750].date))
 let base=rendered(points)
 let omitted=points.first { p in !base.contains { $0.date==p.date } }!

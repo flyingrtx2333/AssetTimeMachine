@@ -36,22 +36,24 @@ struct NativeAssetChangeCalendar: View {
 
     private func calendar(_ data: AssetChangeYear) -> some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(AppLocalization.string("净资产变动")).font(NativeStyle.FontRole.section)
+                Spacer()
+                if let day = focused {
+                    Text(amount(day)).font(NativeStyle.FontRole.sectionStrong).monospacedDigit()
+                        .foregroundStyle(day.change.map(colors.color) ?? NativePalette.secondary)
+                }
+            }
+            if let day = focused {
+                HStack(spacing: 8) {
+                    Text(day.date.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(AppLocalization.currentLocale)))
+                    Text(comparison(day))
+                }
+                .font(NativeStyle.FontRole.caption).monospacedDigit().foregroundStyle(NativePalette.secondary)
+            }
             NativeAssetChangeGrid(data: data, selectedID: selectedID, colors: colors,
                 localeIdentifier: AppLocalization.currentLocale.identifier,
                 select: select, hover: { hovered = $0 }).equatable()
-            HStack(alignment: .top, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    if let day = focused {
-                        HStack(spacing: 8) {
-                            Text(day.date.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(AppLocalization.currentLocale)))
-                            Text(amount(day)).foregroundStyle(day.change.map(colors.color) ?? NativePalette.secondary)
-                        }.monospacedDigit()
-                        Text(comparison(day)).foregroundStyle(NativePalette.secondary)
-                    } else { Text(AppLocalization.string("无记录")).foregroundStyle(NativePalette.secondary) }
-                }.frame(height: 32, alignment: .topLeading).lineLimit(1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-
-            }.font(NativeStyle.FontRole.caption)
         }
     }
 
@@ -71,7 +73,7 @@ struct NativeAssetChangeCalendar: View {
     }
 }
 
-/// Hover changes only the footer; a new selection updates just the two affected cells.
+/// Hover changes only the summary; a new selection updates just the two affected cells.
 private struct NativeAssetChangeGrid: View, Equatable {
     let data: AssetChangeYear
     let selectedID: UUID?
@@ -87,7 +89,7 @@ private struct NativeAssetChangeGrid: View, Equatable {
         GeometryReader { geometry in
             let cellWidth = AssetChangeCellPresentation.cellWidth(for: geometry.size.width - 28)
             let leadingWeek = AssetChangeCellPresentation.leadingWeek(for: focusedWeek,
-                totalWeeks: data.weeks, availableWidth: geometry.size.width - 28)
+                totalWeeks: data.weeks, availableWidth: geometry.size.width - 28, recordedWeeks: data.recordedWeeks)
             HStack(alignment: .top, spacing: 6) {
                 VStack(spacing: AssetChangeCellPresentation.gap) {
                     Color.clear.frame(height: 18)
@@ -102,8 +104,9 @@ private struct NativeAssetChangeGrid: View, Equatable {
                         HStack(alignment: .top, spacing: AssetChangeCellPresentation.gap) {
                             ForEach(0..<data.weeks, id: \.self) { week in
                                 VStack(spacing: AssetChangeCellPresentation.gap) {
-                                    Text(monthLabel(week)).font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                                        .frame(width: cellWidth, height: 18, alignment: .leading)
+                                    Text(data.weekStarts[week], format: .dateTime.month(.defaultDigits).day().locale(AppLocalization.currentLocale))
+                                        .font(NativeStyle.FontRole.caption).monospacedDigit().foregroundStyle(NativePalette.secondary)
+                                        .frame(width: cellWidth, height: 18)
                                     ForEach(0..<7) { weekday in
                                         if let day = data.day(week: week, weekday: weekday) {
                                             NativeAssetChangeCell(day: day, level: data.intensity(for: day.change), width: cellWidth, colors: colors,
@@ -133,13 +136,7 @@ private struct NativeAssetChangeGrid: View, Equatable {
         let offset = Calendar.current.dateComponents([.day], from: data.days[0].date, to: day?.date ?? .now).day ?? 0
         return max(0, min(data.weeks - 1, (offset + data.leadingDays) / 7))
     }
-    private func monthLabel(_ week: Int) -> String {
-        (0..<7).compactMap { data.day(week: week, weekday: $0) }
-            .first { Calendar.current.component(.day, from: $0.date) == 1 }?
-            .date.formatted(.dateTime.month(.abbreviated).locale(AppLocalization.currentLocale)) ?? ""
-    }
     private func weekdayLabel(_ index: Int) -> String {
-        guard index.isMultiple(of: 2) else { return "" }
         return Calendar.current.date(byAdding: .day, value: index - data.leadingDays, to: data.days[0].date)!
             .formatted(.dateTime.weekday(.narrow).locale(AppLocalization.currentLocale))
     }
