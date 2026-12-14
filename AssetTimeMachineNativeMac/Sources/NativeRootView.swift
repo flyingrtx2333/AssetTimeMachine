@@ -665,11 +665,11 @@ private struct NativeWindowToolbar: NSViewRepresentable {
                 let button = NSButton(title: AppLocalization.string("新增记录"), target: self, action: #selector(createRecord))
                 button.bezelStyle = .rounded; button.controlSize = .regular
                 button.font = .systemFont(ofSize: 13, weight: .medium)
-                button.bezelColor = NSColor(NativePalette.accent)
+                button.bezelColor = AppPreviewSession.isActive ? nil : NSColor(NativePalette.accent)
                 button.frame = NSRect(x: 0, y: 0, width: 86, height: 28)
                 add = button; item.view = button
                 item.visibilityPriority = .high
-                if #available(macOS 26.0, *) {
+                if #available(macOS 26.0, *), !AppPreviewSession.isActive {
                     item.style = .prominent
                     item.backgroundTintColor = NSColor(NativePalette.accent)
                 }
@@ -699,10 +699,12 @@ private struct NativeWindowToolbar: NSViewRepresentable {
             cloud?.setAccessibilityLabel(AppLocalization.string("云同步") + "，" + owner.cloudLabel)
             cloud?.isEnabled = owner.isEnabled
             add?.isEnabled = owner.isEnabled
-            add?.bezelColor = owner.page == .home ? NSColor(NativePalette.accent) : nil
-            if #available(macOS 26.0, *), let item = toolbar.items.first(where: { $0.itemIdentifier == Self.add }) {
-                item.style = owner.page == .home ? .prominent : .plain
-                item.backgroundTintColor = owner.page == .home ? NSColor(NativePalette.accent) : nil
+            let prominentAdd = owner.page == .home && !AppPreviewSession.isActive
+            add?.bezelColor = prominentAdd ? NSColor(NativePalette.accent) : nil
+            if #available(macOS 26.0, *),
+               let item = toolbar.items.first(where: { $0.itemIdentifier == Self.add }) {
+                item.style = prominentAdd ? .prominent : .plain
+                item.backgroundTintColor = prominentAdd ? NSColor(NativePalette.accent) : nil
             }
         }
         @objc private func selectPage(_ sender: NSSegmentedControl) {
@@ -763,6 +765,11 @@ struct NativeTimeMachineComparison {
 
 struct NativeTimeMachineView: View {
     @AppStorage("dashboard.amountsVisible", store: AppPrivacyPreferences.defaults) private var amountsVisible = true
+    private enum StageMode: String, CaseIterable, Identifiable {
+        case trend = "资产走势"
+        case calendar = "净资产变动"
+        var id: String { rawValue }
+    }
     private struct DetailRow: Identifiable {
         let id: UUID
         let name: String
@@ -772,9 +779,13 @@ struct NativeTimeMachineView: View {
         let group: AssetGroup?
     }
     @Environment(\.modelContext) private var context
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
     @ObservedObject var history: NativeHistoryModel
+    @State private var mode: StageMode = .trend
     @State private var selectedIndex: Int?
     @State private var hoveredIndex: Int?
+    @State private var hoveredAssetID: UUID?
     @State private var selectedSnapshot: AssetSnapshot?
     @State private var detailRows: [DetailRow] = []
     @State private var detailError: String?
@@ -788,6 +799,7 @@ struct NativeTimeMachineView: View {
     @State private var chartData: [TimeMachineSnapshotProjection] = []
     @State private var chartStart = 0
     @State private var chartRevision = 0
+    @State private var showsTotalAssets = true
     @State private var showsGoldEquivalent = false
     @AppStorage(AssetChangePreferences.key, store: AssetChangePreferences.defaults)
     private var changeColorRaw = AssetChangeColorScheme.region.rawValue
@@ -799,14 +811,18 @@ struct NativeTimeMachineView: View {
         guard let activeIndex, summaries.indices.contains(activeIndex) else { return nil }
         return summaries[activeIndex]
     }
+    private var selectedSummary: TimeMachineSnapshotProjection? {
+        guard let selectedIndex, summaries.indices.contains(selectedIndex) else { return nil }
+        return summaries[selectedIndex]
+    }
     private var chartSelectedIndex: Int? {
         guard let selectedIndex else { return nil }
         let translated = selectedIndex - chartStart
         return chartData.indices.contains(translated) ? translated : nil
     }
-    private var selectedNet: Double {
-        guard let selectedIndex, summaries.indices.contains(selectedIndex) else { return 0 }
-        return summaries[selectedIndex].totalAssets - summaries[selectedIndex].totalLiabilities
+    private var isShowingLatest: Bool {
+        guard let selectedIndex else { return true }
+        return selectedIndex >= summaries.count - 1
     }
     private var dateRailIndices: [Int] {
         guard !summaries.isEmpty else { return [] }
@@ -815,27 +831,43 @@ struct NativeTimeMachineView: View {
         return Array(lower..<min(lower + 9, summaries.count))
     }
 
-    @Environment(\.accessibilityReduceMotion) private var reducedMotion
     var body: some View {
         GeometryReader { geometry in
-            let sideBySide = geometry.size.width >= 860
-            let detailsLayout = sideBySide
-                ? AnyLayout(HStackLayout(alignment: .top, spacing: NativeStyle.Space.lg))
-                : AnyLayout(VStackLayout(alignment: .leading, spacing: NativeStyle.Space.lg))
-            ScrollView {
-                VStack(alignment: .leading, spacing: NativeStyle.Space.lg) {
-                    controlBar
-                    heroPanel
-                    trendPanel(height: min(260, max(170, geometry.size.height * 0.32)))
-                    detailsLayout {
-                        NativeTimeMachinePanel { changeCalendar }
-                        NativeTimeMachinePanel { assetDetails }
-                            .frame(width: sideBySide ? min(380, geometry.size.width * 0.4) : nil)
+            let splitLayout = geometry.size.width >= 800
+            let compact = geometry.size.width < 960
+            let inspectorWidth = min(332, max(268, floor(geometry.size.width * 0.29)))
+            let stageWidth = splitLayout ? max(1, geometry.size.width - inspectorWidth - 0.5) : geometry.size.width
+
+            if splitLayout {
+                HStack(spacing: 0) {
+                    cinemaStage(width: stageWidth, compact: compact)
+                        .frame(width: stageWidth, height: geometry.size.height)
+                        .clipped()
+
+                    Rectangle()
+                        .fill(NativeTimeMachinePalette.hairline)
+                        .frame(width: 0.5)
+
+                    inspectorPane(embedded: false, compact: compact)
+                        .frame(width: inspectorWidth, height: geometry.size.height)
+                        .background(NativeTimeMachinePalette.inspector)
+                        .clipped()
+                }
+            } else {
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        cinemaStage(width: stageWidth, compact: true)
+                            .frame(minHeight: 540)
+                        Rectangle()
+                            .fill(NativeTimeMachinePalette.hairline)
+                            .frame(height: 0.5)
+                        inspectorPane(embedded: true, compact: true)
+                            .background(NativeTimeMachinePalette.inspector)
                     }
-                    if let videoError { Text(videoError).font(NativeStyle.FontRole.caption).foregroundStyle(AssetTheme.accentOrange) }
-                }.padding(NativeStyle.Layout.pageInset)
+                }
             }
-        }.modifier(NativeWorkspaceSurface())
+        }
+        .modifier(NativeWorkspaceSurface())
         .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: isExportingVideo)
         .overlay(alignment: .topLeading) {
             if AppPreviewSession.isActive,
@@ -844,13 +876,19 @@ struct NativeTimeMachineView: View {
                     .frame(width: 1, height: 1).allowsHitTesting(false)
             }
         }
-        .onChange(of: selectedIndex) { _, newIndex in loadDetail(at: newIndex) }
+        .onChange(of: selectedIndex) { _, newIndex in
+            hoveredAssetID = nil
+            loadDetail(at: newIndex)
+        }
         .onChange(of: visibleMonths) { _, _ in rebuildChartData() }
         .onChange(of: history.generation) { _, _ in rebuildChartData() }
         .onChange(of: summaries.count) { _, count in
             if selectedIndex == nil, count > 0 { selectedIndex = count - 1 }
         }
         .onAppear {
+            if AppPreviewSession.isActive, ProcessInfo.processInfo.arguments.contains("-openTimeMachineCalendar") {
+                mode = .calendar
+            }
             rebuildChartData()
             if selectedIndex == nil, !summaries.isEmpty { selectedIndex = summaries.count - 1 }
         }
@@ -859,6 +897,7 @@ struct NativeTimeMachineView: View {
             detailRows = []
             chartData = []
             hoveredIndex = nil
+            hoveredAssetID = nil
             videoTask?.cancel()
             videoTask = nil
         }
@@ -898,269 +937,562 @@ struct NativeTimeMachineView: View {
             }
         }
     }
-    private var isShowingLatest: Bool {
-        guard let selectedIndex else { return true }
-        return selectedIndex >= summaries.count - 1
-    }
 
-    private var controlBar: some View {
-        HStack(spacing: 10) {
-            HStack(spacing: 0) {
-                Button { stepDate(-1) } label: {
-                    Image(systemName: "chevron.left").frame(width: 28, height: 26).contentShape(Rectangle())
-                }
-                .disabled((selectedIndex ?? 0) <= 0)
-                .opacity((selectedIndex ?? 0) <= 0 ? 0.35 : 1)
-                Rectangle().fill(NativePalette.line).frame(width: 1, height: 14)
-                Menu {
-                    ForEach(dateRailIndices, id: \.self) { index in
-                        Button {
-                            selectedIndex = index
-                            hoveredIndex = nil
-                        } label: {
-                            if index == selectedIndex {
-                                Label(dateRailLabel(at: index), systemImage: "checkmark")
-                            } else {
-                                Text(dateRailLabel(at: index))
-                            }
-                        }
+    // MARK: - Left Cinema Stage
+
+    private func cinemaStage(width: CGFloat, compact: Bool) -> some View {
+        let padH: CGFloat = compact ? 24 : 36
+        let padTop: CGFloat = compact ? 20 : 28
+        return ZStack(alignment: .bottom) {
+            stageBackdrop
+
+            VStack(alignment: .leading, spacing: 0) {
+                heroHeader(stageWidth: width, compact: compact)
+                    .padding(.horizontal, padH)
+                    .padding(.top, padTop)
+
+                Group {
+                    if mode == .trend {
+                        trendStage(padH: padH, compact: compact)
+                            .transition(.opacity)
+                    } else {
+                        calendarStage(padH: padH)
+                            .transition(.opacity)
                     }
-                } label: {
-                    Text(selectedDateTitle).monospacedDigit()
                 }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .padding(.leading, 30).padding(.trailing, 10)
-                .overlay(alignment: .leading) {
-                    Image(systemName: "calendar").foregroundStyle(NativePalette.accent)
-                        .padding(.leading, 10).allowsHitTesting(false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: mode)
+
+                if let videoError {
+                    Text(videoError)
+                        .font(NativeStyle.FontRole.caption)
+                        .foregroundStyle(AssetTheme.accentOrange)
+                        .padding(.horizontal, padH)
+                        .padding(.bottom, 6)
                 }
-                .disabled(summaries.isEmpty)
-                Rectangle().fill(NativePalette.line).frame(width: 1, height: 14)
-                Button { stepDate(1) } label: {
-                    Image(systemName: "chevron.right").frame(width: 28, height: 26).contentShape(Rectangle())
-                }
-                .disabled(summaries.isEmpty || isShowingLatest)
-                .opacity(summaries.isEmpty || isShowingLatest ? 0.35 : 1)
             }
-            .buttonStyle(.plain)
-            .font(NativeStyle.FontRole.body)
-            .padding(.horizontal, 4)
-            .frame(height: NativeStyle.Control.height)
-            .background(NativePalette.surface, in: Capsule())
-            .overlay(Capsule().strokeBorder(NativePalette.line))
-            if !summaries.isEmpty, !isShowingLatest {
-                Button(AppLocalization.string("最新")) {
-                    selectedIndex = summaries.count - 1
-                    hoveredIndex = nil
-                }
-                .controlSize(.small)
-                .transition(.opacity)
-            }
-            Spacer(minLength: NativeStyle.Space.sm)
-            if history.loading || isExportingVideo { ProgressView().controlSize(.small) }
-            AmountPrivacyButton()
-            Picker("时间范围", selection: $visibleMonths) {
-                Text("6个月").tag(6); Text("1年").tag(12); Text("5年").tag(60); Text("全部").tag(1200)
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().tint(NativePalette.accent)
-            Button("导出视频", systemImage: "play.rectangle") { startVideoExport() }
-                .modifier(NativeWorkspacePrimary()).disabled(isExportingVideo || summaries.count < 2)
+            .padding(.bottom, compact ? 68 : 78)
+
+            floatingGlassDock(stageWidth: width, compact: compact)
+                .padding(.horizontal, padH)
+                .padding(.bottom, compact ? 18 : 24)
         }
-        .frame(height: NativeStyle.Control.height)
-        .animation(NativeStyle.Motion.home(reducedMotion), value: isShowingLatest)
     }
 
-    private var selectedDateTitle: String {
-        guard let active else { return AppLocalization.string("选择日期") }
-        return active.date.formatted(Date.FormatStyle().year().month().day().weekday(.abbreviated)
-            .locale(AppLocalization.currentLocale))
+    private var stageBackdrop: some View {
+        ZStack {
+            LinearGradient(
+                colors: colorScheme == .dark
+                    ? [NativePalette.canvas, NativeTimeMachinePalette.cinemaDepth]
+                    : [NativePalette.canvas, NativePalette.canvas],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            RadialGradient(
+                colors: [
+                    NativePalette.accent.opacity(colorScheme == .dark ? 0.055 : 0.032),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.72, y: 0.42),
+                startRadius: 20,
+                endRadius: 420
+            )
+        }
+        .allowsHitTesting(false)
     }
 
-    private var heroPanel: some View {
+    private func heroHeader(stageWidth: CGFloat, compact: Bool) -> some View {
         let assets = active?.totalAssets ?? 0
         let liabilities = active?.totalLiabilities ?? 0
-        return NativeTimeMachinePanel(highlighted: true, padding: 20) {
-            HStack(alignment: .center, spacing: 0) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(AppLocalization.string("主资产"))
-                        .font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.accent)
-                    Text(money(assets))
-                        .font(.system(size: 30, weight: .semibold)).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                        .contentTransition(reducedMotion || NativeHomeStyle.previewReduced ? .opacity : .numericText())
-                        .financialPrivacy()
+        let net = assets - liabilities
+        let debtRatio = assets > 0 && liabilities > 0 ? liabilities / assets : nil
+        let periodTint = periodComparison.amount.map { NativeTimeMachinePalette.semanticColor($0, scheme: changeColors) } ?? NativePalette.secondary
+        let inlineHeroDelta = stageWidth < 660
+        let dividerPad: CGFloat = compact ? 9 : 13
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
-                        Text(AppLocalization.string("净资产")).foregroundStyle(NativePalette.secondary)
-                        Text(money(assets - liabilities)).monospacedDigit().financialPrivacy()
+                        Text(AppLocalization.string("主资产"))
+                            .font(.system(size: 12.5, weight: .medium))
+                            .foregroundStyle(NativePalette.secondary)
+                            .fixedSize()
+                        if hoveredIndex != nil, let active {
+                            Circle()
+                                .fill(NativePalette.accent)
+                                .frame(width: 5.5, height: 5.5)
+                            Text(active.date.formatted(Date.FormatStyle().year().month().day()
+                                .locale(AppLocalization.currentLocale)))
+                                .font(.system(size: 12, weight: .medium))
+                                .monospacedDigit()
+                                .foregroundStyle(NativePalette.accent)
+                                .transition(.opacity)
+                        }
                     }
-                    .font(NativeStyle.FontRole.body).lineLimit(1).minimumScaleFactor(0.75)
+
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        NativeEditorialMoney(
+                            amount: assets,
+                            heroSize: compact ? 38 : 46,
+                            reducedMotion: reducedMotion || NativeHomeStyle.previewReduced
+                        )
+                        if inlineHeroDelta, let amount = previousComparison.amount {
+                            inlineDelta(amount: amount, percentage: previousComparison.percentage, compact: true)
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .layoutPriority(1)
-                heroDivider
-                heroMetric("负债") {
-                    Text(money(liabilities)).foregroundStyle(NativePalette.text)
-                } detail: { EmptyView() }
-                heroDivider
-                comparisonMetric("较上次", previousComparison)
-                heroDivider
-                comparisonMetric("较期初", periodComparison)
+
+                Spacer(minLength: 10)
+
+                NativeGlassModeSwitcher(
+                    selection: $mode,
+                    reducedMotion: reducedMotion || NativeHomeStyle.previewReduced
+                )
+                .fixedSize()
             }
+
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                if !inlineHeroDelta, let amount = previousComparison.amount {
+                    inlineDelta(amount: amount, percentage: previousComparison.percentage, compact: compact)
+                    inlineDivider(padding: dividerPad)
+                }
+                inlineStat(label: "净资产", compact: compact) {
+                    Text(money(net))
+                        .font(.system(size: compact ? 12 : 13, weight: .semibold)).monospacedDigit()
+                        .foregroundStyle(NativePalette.text)
+                        .financialPrivacy()
+                }
+                inlineDivider(padding: dividerPad)
+                inlineStat(label: "负债", compact: compact) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(money(liabilities))
+                            .font(.system(size: compact ? 12 : 13, weight: .medium)).monospacedDigit()
+                            .foregroundStyle(NativePalette.text)
+                            .financialPrivacy()
+                        if !compact, let debtRatio {
+                            Text(debtRatio.formatted(.percent.precision(.fractionLength(1))))
+                                .font(.system(size: 11)).monospacedDigit()
+                                .foregroundStyle(NativePalette.secondary.opacity(0.75))
+                                .financialPrivacy()
+                        }
+                    }
+                }
+                inlineDivider(padding: dividerPad)
+                inlineStat(label: "较期初", compact: compact) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(periodComparison.amount.map(signedMoney) ?? "—")
+                            .font(.system(size: compact ? 12 : 13, weight: .medium)).monospacedDigit()
+                            .foregroundStyle(periodTint)
+                            .financialPrivacy()
+                        if let pct = periodComparison.percentage {
+                            Text(comparisonPercentage(pct))
+                                .font(.system(size: compact ? 11 : 12, weight: .medium)).monospacedDigit()
+                                .foregroundStyle(periodTint.opacity(0.85))
+                                .financialPrivacy()
+                        }
+                    }
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .padding(.top, 10)
         }
         .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: active?.id)
     }
 
-    private var heroDivider: some View {
-        Rectangle().fill(NativePalette.line).frame(width: 1, height: 48).padding(.horizontal, 18)
+    private func inlineDelta(amount: Double, percentage: Double?, compact: Bool) -> some View {
+        let tint = NativeTimeMachinePalette.semanticColor(amount, scheme: changeColors)
+        let arrow = amount > 0 ? "arrow.up.right" : (amount < 0 ? "arrow.down.right" : "minus")
+        return HStack(alignment: .firstTextBaseline, spacing: 3.5) {
+            Image(systemName: arrow)
+                .font(.system(size: 9.5, weight: .bold))
+            Text(signedMoney(amount))
+                .monospacedDigit()
+            if let percentage {
+                Text(comparisonPercentage(percentage))
+                    .monospacedDigit()
+                    .opacity(0.85)
+            }
+        }
+        .font(.system(size: compact ? 12 : 13, weight: .semibold))
+        .foregroundStyle(tint)
+        .lineLimit(1)
+        .minimumScaleFactor(0.78)
+        .financialPrivacy()
     }
 
-    private func heroMetric<Value: View, Detail: View>(_ title: String, @ViewBuilder value: () -> Value,
-                                                       @ViewBuilder detail: () -> Detail) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(AppLocalization.string(title)).font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
+    private func inlineStat<Content: View>(label: String, compact: Bool, @ViewBuilder value: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: compact ? 4 : 6) {
+            Text(AppLocalization.string(label))
+                .font(.system(size: compact ? 11 : 12))
+                .foregroundStyle(NativePalette.secondary)
             value()
-                .font(NativeStyle.FontRole.metric).monospacedDigit()
-                .lineLimit(1).minimumScaleFactor(0.65)
-                .financialPrivacy()
-            detail()
         }
-        .frame(minWidth: 92, maxWidth: 150, alignment: .leading)
     }
 
-    private func comparisonMetric(_ title: String, _ comparison: NativeTimeMachineComparison) -> some View {
-        let tint = comparison.amount.map(changeColors.color) ?? NativePalette.secondary
-        return heroMetric(title) {
-            Text(comparison.amount.map(signedMoney) ?? "—").foregroundStyle(tint)
-        } detail: {
-            Text(comparisonPercentage(comparison.percentage))
-                .font(NativeStyle.FontRole.captionStrong).monospacedDigit()
-                .foregroundStyle(tint)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(tint.opacity(0.12), in: Capsule())
-                .financialPrivacy()
+    private func inlineDivider(padding: CGFloat) -> some View {
+        Rectangle()
+            .fill(NativeTimeMachinePalette.hairline)
+            .frame(width: 0.5, height: 11)
+            .padding(.horizontal, padding)
+    }
+
+    private func trendStage(padH: CGFloat, compact: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            seriesLegendBar
+                .padding(.top, compact ? 18 : 26)
+
+            NativeTimeMachineChart(
+                summaries: chartData,
+                revision: "\(chartRevision)-\(showsTotalAssets)",
+                showsTotalAssets: showsTotalAssets,
+                showsGoldEquivalent: showsGoldEquivalent,
+                selection: chartSelectedIndex,
+                onHover: { local in hoveredIndex = local.map { $0 + chartStart } },
+                onSelect: { selectedIndex = $0 + chartStart; hoveredIndex = nil }
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .financialPrivacy()
+        }
+        .padding(.horizontal, padH)
+        .padding(.bottom, compact ? 14 : 20)
+    }
+
+    private var seriesLegendBar: some View {
+        let emerald = NativeTimeMachinePalette.sageSemantic
+        return HStack(spacing: 16) {
+            HStack(spacing: 6) {
+                Circle().fill(NativePalette.accent).frame(width: 6, height: 6)
+                Text(AppLocalization.string("净资产"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(NativePalette.text)
+            }
+            Button { showsTotalAssets.toggle() } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(showsTotalAssets ? NativePalette.chartSecondary : .clear)
+                        .overlay(Circle().strokeBorder(NativePalette.chartSecondary.opacity(0.65), lineWidth: 1))
+                        .frame(width: 6, height: 6)
+                    Text(AppLocalization.string("总资产"))
+                        .font(.system(size: 11.5, weight: showsTotalAssets ? .medium : .regular))
+                        .foregroundStyle(showsTotalAssets ? NativePalette.secondary : NativePalette.secondary.opacity(0.5))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 8)
+
+            Button { showsGoldEquivalent.toggle() } label: {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(showsGoldEquivalent ? emerald : .clear)
+                        .overlay(Circle().strokeBorder(showsGoldEquivalent ? emerald : NativePalette.secondary.opacity(0.5), lineWidth: 1))
+                        .frame(width: 6, height: 6)
+                    Text(AppLocalization.string("等值黄金"))
+                        .font(.system(size: 11.5, weight: showsGoldEquivalent ? .medium : .regular))
+                        .foregroundStyle(showsGoldEquivalent ? emerald : NativePalette.secondary.opacity(0.8))
+                    if showsGoldEquivalent {
+                        Text(active.flatMap(NativeGoldEquivalentPlot.value)
+                            .map { $0.formatted(.number.precision(.fractionLength(0...4))) + " g" } ?? "—")
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(emerald)
+                            .financialPrivacy()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
         }
     }
+
+    private func calendarStage(padH: CGFloat) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 0) {
+                Rectangle()
+                    .fill(NativeTimeMachinePalette.hairline)
+                    .frame(height: 0.5)
+                    .padding(.vertical, 20)
+                NativeAssetChangeCalendar(summaries: summaries, revision: history.generation,
+                    selectedID: active?.id, selectedDate: active?.date) { id in
+                    if let index = summaries.firstIndex(where: { $0.id == id }) {
+                        selectedIndex = index; hoveredIndex = nil
+                        if index < chartStart { visibleMonths = 1200 }
+                    }
+                }
+                .financialPrivacy()
+            }
+            .padding(.horizontal, padH)
+            .padding(.bottom, 16)
+        }
+    }
+
+    // MARK: - Floating macOS 26 Liquid Glass Control Dock
+
+    private func floatingGlassDock(stageWidth: CGFloat, compact: Bool) -> some View {
+        let compactDate = stageWidth < 680
+        let showsExportLabel = stageWidth >= 740
+        return NativeGlassDockContainer(spacing: compact ? 8 : 10) {
+            HStack(spacing: compact ? 8 : 10) {
+                dockDateCapsule(compact: compactDate)
+                if mode == .trend {
+                    NativeGlassRangeCapsule(
+                        selection: $visibleMonths,
+                        reducedMotion: reducedMotion || NativeHomeStyle.previewReduced
+                    )
+                    .transition(.opacity)
+                }
+                dockUtilityCapsule(showsExportLabel: showsExportLabel)
+            }
+        }
+        .animation(NativeStyle.Motion.home(reducedMotion), value: mode)
+        .animation(NativeStyle.Motion.home(reducedMotion), value: isShowingLatest)
+    }
+
+    private func dockDateCapsule(compact: Bool) -> some View {
+        HStack(spacing: 2) {
+            NativeDockIconButton(systemName: "chevron.left", disabled: (selectedIndex ?? 0) <= 0) {
+                stepDate(-1)
+            }
+            Menu {
+                ForEach(dateRailIndices, id: \.self) { index in
+                    Button {
+                        selectedIndex = index
+                        hoveredIndex = nil
+                    } label: {
+                        if index == selectedIndex {
+                            Label(dateRailLabel(at: index), systemImage: "checkmark")
+                        } else {
+                            Text(dateRailLabel(at: index))
+                        }
+                    }
+                }
+            } label: {
+                HStack(spacing: 5) {
+                    if hoveredIndex != nil {
+                        Circle()
+                            .fill(NativePalette.accent)
+                            .frame(width: 5, height: 5)
+                    }
+                    Text(activeDateLabel(compact: compact))
+                        .font(.system(size: 12, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.text)
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 28)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .disabled(summaries.isEmpty)
+
+            NativeDockIconButton(systemName: "chevron.right", disabled: summaries.isEmpty || isShowingLatest) {
+                stepDate(1)
+            }
+
+            if !summaries.isEmpty, !isShowingLatest {
+                Rectangle()
+                    .fill(NativeTimeMachinePalette.hairline)
+                    .frame(width: 0.5, height: 14)
+                    .padding(.horizontal, 2)
+                Button {
+                    selectedIndex = summaries.count - 1
+                    hoveredIndex = nil
+                } label: {
+                    Text(AppLocalization.string("最新"))
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .foregroundStyle(NativePalette.accent)
+                        .padding(.horizontal, 7)
+                        .frame(height: 26)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, 6)
+        .frame(height: 36)
+        .modifier(NativeLiquidGlassCapsule(interactive: true))
+    }
+
+    private func dockUtilityCapsule(showsExportLabel: Bool) -> some View {
+        HStack(spacing: 2) {
+            if history.loading {
+                ProgressView().controlSize(.mini).padding(.horizontal, 4)
+            }
+            NativeDockHoverSlot {
+                AmountPrivacyButton()
+                    .foregroundStyle(NativePalette.text.opacity(0.82))
+            }
+            Rectangle()
+                .fill(NativeTimeMachinePalette.hairline)
+                .frame(width: 0.5, height: 14)
+            NativeDockHoverAction(disabled: isExportingVideo || summaries.count < 2, helpText: AppLocalization.string("导出视频")) {
+                startVideoExport()
+            } label: {
+                HStack(spacing: 5) {
+                    if isExportingVideo {
+                        ProgressView().controlSize(.mini).frame(width: 13, height: 13)
+                    } else {
+                        Image(systemName: "play.rectangle")
+                            .font(.system(size: 12, weight: .medium))
+                    }
+                    if showsExportLabel {
+                        Text(AppLocalization.string("导出视频"))
+                            .font(.system(size: 11.5, weight: .medium))
+                            .fixedSize()
+                    }
+                }
+                .padding(.horizontal, showsExportLabel ? 9 : 7)
+                .frame(minWidth: 28, minHeight: 28)
+            }
+        }
+        .padding(.horizontal, 5)
+        .frame(height: 36)
+        .modifier(NativeLiquidGlassCapsule(interactive: true))
+    }
+
+    private func activeDateLabel(compact: Bool) -> String {
+        guard let active else { return AppLocalization.string("选择日期") }
+        if compact {
+            return active.date.formatted(Date.FormatStyle().year().month(.twoDigits).day(.twoDigits)
+                .locale(AppLocalization.currentLocale))
+        }
+        return active.date.formatted(Date.FormatStyle().year().month().day().weekday(.abbreviated)
+            .locale(AppLocalization.currentLocale))
+    }
+
+    // MARK: - Right Native Inspector Pane (Donut + Minimalist Snapshot)
+
+    private func inspectorPane(embedded: Bool, compact: Bool) -> some View {
+        let assets = detailRows.filter { $0.group != .liability }
+        let liabilities = detailRows.filter { $0.group == .liability }
+        let padH: CGFloat = compact ? 18 : 22
+        return VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(AppLocalization.string("当天资产明细"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(NativePalette.text)
+                    Spacer()
+                    Text(AppLocalization.format("%d 项", detailRows.count))
+                        .font(.system(size: 11.5))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.secondary.opacity(0.8))
+                }
+                if let selectedSummary {
+                    Text(selectedSummary.date.formatted(Date.FormatStyle().year().month().day().weekday(.abbreviated)
+                        .locale(AppLocalization.currentLocale)))
+                        .font(.system(size: 11.5))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.secondary.opacity(0.8))
+                }
+            }
+            .padding(.horizontal, padH)
+            .padding(.top, compact ? 20 : 26)
+            .padding(.bottom, 12)
+
+            if selectedSnapshot != nil, !assets.isEmpty {
+                NativeAssetDonut(
+                    slices: assets.enumerated().map { index, row in
+                        .init(id: row.id, name: row.name, amount: max(0, row.amount), color: NativeTimeMachinePalette.tonalSwatch(at: index))
+                    },
+                    hoveredID: $hoveredAssetID,
+                    diameter: compact ? 112 : 128
+                )
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, compact ? 10 : 14)
+            }
+
+            Rectangle()
+                .fill(NativeTimeMachinePalette.hairline)
+                .frame(height: 0.5)
+                .padding(.horizontal, padH)
+
+            if embedded {
+                inspectorContent(assets: assets, liabilities: liabilities, padH: padH)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    inspectorContent(assets: assets, liabilities: liabilities, padH: padH)
+                }
+            }
+        }
+    }
+
+    private func inspectorContent(assets: [DetailRow], liabilities: [DetailRow], padH: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if selectedSnapshot != nil {
+                if !assets.isEmpty {
+                    inspectorGroup(title: "资产", rows: assets, isLiability: false)
+                }
+                if !liabilities.isEmpty {
+                    inspectorGroup(title: "负债", rows: liabilities, isLiability: true)
+                }
+            } else {
+                VStack(spacing: 8) {
+                    Image(systemName: "calendar.badge.clock")
+                        .font(.system(size: 20, weight: .light))
+                        .foregroundStyle(NativePalette.secondary.opacity(0.5))
+                    Text(detailError ?? AppLocalization.string("选择日期查看明细"))
+                        .font(NativeStyle.FontRole.body)
+                        .foregroundStyle(NativePalette.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 160)
+            }
+        }
+        .padding(.horizontal, max(10, padH - 8))
+        .padding(.vertical, 16)
+    }
+
+    private func inspectorGroup(title: String, rows: [DetailRow], isLiability: Bool) -> some View {
+        let total = rows.reduce(0) { $0 + abs($1.amount) }
+        let signedTotal = rows.reduce(0) { $0 + $1.amount }
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(AppLocalization.string(title))
+                Spacer()
+                Text(money(signedTotal))
+                    .monospacedDigit()
+                    .financialPrivacy()
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(NativePalette.secondary.opacity(0.85))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 4)
+
+            LazyVStack(spacing: 2) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, entry in
+                    let share = total > 0 ? min(1, abs(entry.amount) / total) : 0
+                    let tone = isLiability
+                        ? NativeTimeMachinePalette.liabilityTone
+                        : NativeTimeMachinePalette.tonalSwatch(at: index)
+                    NativeMinimalInspectorRow(
+                        name: entry.name,
+                        amountText: money(entry.amount),
+                        share: share,
+                        iconKey: entry.icon,
+                        group: entry.group,
+                        tone: tone,
+                        highlighted: !isLiability && hoveredAssetID == entry.id,
+                        onHover: { inside in
+                            guard !isLiability else { return }
+                            hoveredAssetID = inside ? entry.id : (hoveredAssetID == entry.id ? nil : hoveredAssetID)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    // MARK: - Data & Helpers
 
     private func signedMoney(_ value: Double) -> String {
         guard value != 0 else { return money(0) }
         return value.formatted(.currency(code: "CNY").precision(.fractionLength(2)).sign(strategy: .always()))
-    }
-
-    private func trendPanel(height: CGFloat) -> some View {
-        NativeTimeMachinePanel {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack(spacing: 14) {
-                    Text(AppLocalization.string("资产走势")).font(NativeStyle.FontRole.section)
-                    legend("总资产", NativePalette.chartSecondary)
-                    legend("净资产", NativePalette.accent)
-                    Spacer()
-                    if showsGoldEquivalent {
-                        Text(active.flatMap(NativeGoldEquivalentPlot.value)
-                            .map { $0.formatted(.number.precision(.fractionLength(0...4))) + " g" } ?? "—")
-                            .font(NativeStyle.FontRole.caption).monospacedDigit()
-                            .foregroundStyle(AssetTheme.positive)
-                            .financialPrivacy()
-                    }
-                    Toggle(isOn: $showsGoldEquivalent) {
-                        Text(AppLocalization.string("等值黄金")).font(NativeStyle.FontRole.caption)
-                            .foregroundStyle(NativePalette.secondary)
-                    }
-                    .toggleStyle(.switch).controlSize(.mini).tint(AssetTheme.positive)
-                }
-                NativePanoramaTrend(summaries: chartData, revision: "\(chartRevision)",
-                    showsGoldEquivalent: showsGoldEquivalent, selection: chartSelectedIndex,
-                    onHover: { local in hoveredIndex = local.map { $0 + chartStart } },
-                    onSelect: { selectedIndex = $0 + chartStart; hoveredIndex = nil })
-                    .frame(height: height)
-                    .financialPrivacy()
-            }
-        }
-    }
-
-    private func legend(_ title: String, _ color: Color) -> some View {
-        HStack(spacing: 6) {
-            Capsule().fill(color).frame(width: 12, height: 3)
-            Text(AppLocalization.string(title))
-        }
-        .font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-    }
-
-    private var changeCalendar: some View {
-        NativeAssetChangeCalendar(summaries: summaries, revision: history.generation,
-            selectedID: active?.id, selectedDate: active?.date) { id in
-            if let index = summaries.firstIndex(where: { $0.id == id }) {
-                selectedIndex = index; hoveredIndex = nil
-                if index < chartStart { visibleMonths = 1200 }
-            }
-        }.financialPrivacy()
-    }
-
-    private var assetDetails: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("当天资产明细").font(NativeStyle.FontRole.section)
-                Spacer()
-                Text(AppLocalization.format("%d 项", detailRows.count))
-                    .font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-            }
-            if selectedSnapshot != nil {
-                let assets = detailRows.filter { $0.group != .liability }
-                let liabilities = detailRows.filter { $0.group == .liability }
-                if !assets.isEmpty { detailSection("资产", rows: assets, tint: NativePalette.accent) }
-                if !liabilities.isEmpty { detailSection("负债", rows: liabilities, tint: NativePalette.chartSecondary) }
-            } else {
-                Text(detailError ?? AppLocalization.string("选择日期查看明细"))
-                    .font(NativeStyle.FontRole.body).foregroundStyle(NativePalette.secondary)
-                    .frame(maxWidth: .infinity, minHeight: NativeStyle.Layout.emptyStateHeight)
-            }
-        }
-    }
-
-    private func detailSection(_ title: String, rows: [DetailRow], tint: Color) -> some View {
-        let total = rows.reduce(0) { $0 + abs($1.amount) }
-        return VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(AppLocalization.string(title))
-                Spacer()
-                Text(money(rows.reduce(0) { $0 + $1.amount })).monospacedDigit().financialPrivacy()
-            }
-            .font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-            .padding(.bottom, 4)
-            LazyVStack(spacing: 0) {
-                ForEach(rows) { entry in
-                    let share = total > 0 ? min(1, abs(entry.amount) / total) : 0
-                    NativeHomeHoverRow {
-                        HStack(spacing: 10) {
-                            NativeAssetIcon(key: entry.icon, group: entry.group, title: entry.name)
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(entry.name).lineLimit(1)
-                                    Spacer(minLength: 8)
-                                    Text(money(entry.amount)).monospacedDigit().financialPrivacy()
-                                }
-                                .font(NativeStyle.FontRole.body)
-                                HStack(spacing: 8) {
-                                    GeometryReader { bar in
-                                        ZStack(alignment: .leading) {
-                                            Capsule().fill(NativePalette.line)
-                                            Capsule().fill(tint).frame(width: max(2, bar.size.width * share))
-                                        }
-                                    }
-                                    .frame(height: 3)
-                                    Text(share.formatted(.percent.precision(.fractionLength(1))))
-                                        .font(NativeStyle.FontRole.caption).monospacedDigit()
-                                        .foregroundStyle(NativePalette.secondary)
-                                        .frame(width: 44, alignment: .trailing)
-                                        .financialPrivacy()
-                                }
-                            }
-                        }
-                        .padding(.vertical, 6)
-                    }
-                }
-            }
-        }
     }
 
     private var activeNetAssets: Double? {
@@ -1207,14 +1539,6 @@ struct NativeTimeMachineView: View {
             if summaries[middle].date < cutoff { lower = middle + 1 } else { upper = middle }
         }
         return min(lower, summaries.count - 1)
-    }
-    private func reportRow(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(AppLocalization.string(title)).foregroundStyle(NativePalette.secondary)
-            Spacer()
-            Text(value).monospacedDigit()
-        }
-        .font(NativeStyle.FontRole.caption)
     }
     private func dateRailLabel(at index: Int) -> String {
         let day = summaries[index].date
@@ -1287,23 +1611,935 @@ struct NativeTimeMachineView: View {
     }
 }
 
-/// Rounded surface used by the Time Machine workspace; the hero variant adds a soft gold wash.
-struct NativeTimeMachinePanel<Content: View>: View {
-    var highlighted = false
-    var padding: CGFloat = 16
+// MARK: - Cinema Palette & Liquid Glass Primitives
+
+enum NativeTimeMachinePalette {
+    static let cinemaDepth = NativePalette.adaptive(light: 0xFFFFFF, dark: 0x14161A)
+    static let inspector = NativePalette.adaptive(light: 0xFAFAFC, dark: 0x16181D)
+    static let hairline = NativePalette.adaptive(light: 0xEAECEF, dark: 0x282B33)
+    static let gridLine = NativePalette.adaptive(light: 0xEFF1F5, dark: 0x252831)
+    static let glassFallback = NativePalette.adaptive(light: 0xFFFFFF, dark: 0x23262F)
+    static let glassInnerActive = NativePalette.adaptive(light: 0xFFFFFF, dark: 0x353946)
+    static let glassTrack = NativePalette.adaptive(light: 0xF1F2F6, dark: 0x23262F)
+    static let iconWell = NativePalette.adaptive(light: 0xF2F3F7, dark: 0x21242D)
+    static let hoverRow = NativePalette.adaptive(light: 0xF1F2F6, dark: 0x20232C)
+    static let popoverSurface = NativePalette.adaptive(light: 0xFFFFFF, dark: 0x22252F)
+
+    static let roseSemantic = NativePalette.adaptive(light: 0xB03A3A, dark: 0xEB9494)
+    static let sageSemantic = NativePalette.adaptive(light: 0x227851, dark: 0x7AD6AD)
+
+    static func semanticColor(_ change: Double, scheme: AssetChangeColorScheme) -> Color {
+        guard change != 0 else { return NativePalette.secondary }
+        let red = change > 0 ? scheme.redIsUp() : !scheme.redIsUp()
+        return red ? roseSemantic : sageSemantic
+    }
+
+    static let tonalRamp: [Color] = [
+        NativePalette.accent,
+        NativePalette.adaptive(light: 0xBEA26A, dark: 0xB5985F),
+        NativePalette.adaptive(light: 0x8C877D, dark: 0x8A8F9B),
+        NativePalette.adaptive(light: 0xA9A49A, dark: 0x6F7480),
+        NativePalette.adaptive(light: 0xC6C2B9, dark: 0x585C68),
+        NativePalette.adaptive(light: 0xDDDAD3, dark: 0x434752)
+    ]
+    static let liabilityTone = NativePalette.adaptive(light: 0xC0635E, dark: 0xD6817C)
+
+    static func tonalSwatch(at index: Int) -> Color {
+        tonalRamp[index % tonalRamp.count]
+    }
+}
+
+/// Coordinates sibling Liquid Glass capsules on macOS 26 Tahoe; plain container elsewhere or in offscreen captures.
+struct NativeGlassDockContainer<Content: View>: View {
+    let spacing: CGFloat
     @ViewBuilder var content: Content
+
+    var body: some View {
+        #if os(macOS)
+        if #available(macOS 26.0, *), !AppPreviewSession.isActive {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}
+
+/// Applies native macOS 26 Liquid Glass to floating control capsules, with a specular frosted glass fallback.
+struct NativeLiquidGlassCapsule: ViewModifier {
+    var interactive = true
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(interactive: Bool = true) {
+        self.interactive = interactive
+    }
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        if #available(macOS 26.0, *), !AppPreviewSession.isActive {
+            content
+                .glassEffect(interactive ? .regular.interactive() : .regular, in: .capsule)
+        } else {
+            fallbackGlass(content)
+        }
+        #else
+        fallbackGlass(content)
+        #endif
+    }
+
+    private func fallbackGlass(_ content: Content) -> some View {
+        let rim = LinearGradient(
+            colors: colorScheme == .dark
+                ? [Color.white.opacity(0.16), Color.white.opacity(0.05)]
+                : [Color.white.opacity(0.95), Color.black.opacity(0.08)],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+        return content
+            .background {
+                Capsule()
+                    .fill(.ultraThinMaterial)
+                    .overlay(Capsule().fill(NativeTimeMachinePalette.glassFallback.opacity(colorScheme == .dark ? 0.72 : 0.84)))
+            }
+            .overlay(Capsule().strokeBorder(rim, lineWidth: 0.6))
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.06), radius: 14, y: 5)
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.22 : 0.03), radius: 2, y: 1)
+    }
+}
+
+private struct NativeGlassModeSwitcher<Mode: RawRepresentable & CaseIterable & Hashable & Identifiable>: View
+where Mode.RawValue == String, Mode.AllCases: RandomAccessCollection {
+    @Binding var selection: Mode
+    let reducedMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var namespace
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(Mode.allCases) { item in
+                let isSelected = selection == item
+                Button {
+                    withAnimation(reducedMotion ? .easeOut(duration: 0.08) : .spring(response: 0.24, dampingFraction: 0.85)) {
+                        selection = item
+                    }
+                } label: {
+                    Text(AppLocalization.string(item.rawValue))
+                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? NativePalette.text : NativePalette.secondary)
+                        .padding(.horizontal, 12)
+                        .frame(height: 24)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(NativeTimeMachinePalette.glassInnerActive)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.05), lineWidth: 0.5)
+                                    )
+                                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.08), radius: 3, y: 1)
+                                    .matchedGeometryEffect(id: "stageMode", in: namespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(3)
+        .frame(height: 30)
+        .modifier(NativeLiquidGlassCapsule(interactive: true))
+    }
+}
+
+private struct NativeGlassRangeCapsule: View {
+    @Binding var selection: Int
+    let reducedMotion: Bool
+    @Environment(\.colorScheme) private var colorScheme
+    @Namespace private var namespace
+
+    private let options: [(months: Int, label: String)] = [
+        (6, "6个月"), (12, "1年"), (60, "5年"), (1200, "全部")
+    ]
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(options, id: \.months) { option in
+                let isSelected = selection == option.months
+                Button {
+                    withAnimation(reducedMotion ? .easeOut(duration: 0.08) : .spring(response: 0.24, dampingFraction: 0.85)) {
+                        selection = option.months
+                    }
+                } label: {
+                    Text(AppLocalization.string(option.label))
+                        .font(.system(size: 11.5, weight: isSelected ? .semibold : .regular))
+                        .foregroundStyle(isSelected ? NativePalette.text : NativePalette.secondary)
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background {
+                            if isSelected {
+                                Capsule()
+                                    .fill(NativeTimeMachinePalette.glassInnerActive)
+                                    .overlay(
+                                        Capsule()
+                                            .strokeBorder(colorScheme == .dark ? Color.white.opacity(0.10) : Color.black.opacity(0.05), lineWidth: 0.5)
+                                    )
+                                    .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.30 : 0.08), radius: 3, y: 1)
+                                    .matchedGeometryEffect(id: "dockRange", in: namespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(height: 36)
+        .modifier(NativeLiquidGlassCapsule(interactive: true))
+    }
+}
+
+private struct NativeDockIconButton: View {
+    let systemName: String
+    let disabled: Bool
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(NativePalette.text)
+                .frame(width: 26, height: 26)
+                .background(hovered && !disabled ? NativeTimeMachinePalette.hoverRow : .clear, in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.26 : (hovered ? 1 : 0.78))
+        .onHover { hovered = $0 }
+    }
+}
+
+struct NativeDockHoverSlot<Content: View>: View {
+    @ViewBuilder var content: Content
+    @State private var hovered = false
+
+    init(@ViewBuilder content: () -> Content) {
+        self.content = content()
+    }
+
     var body: some View {
         content
-            .padding(padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(highlighted
-                          ? AnyShapeStyle(LinearGradient(colors: [NativePalette.softGold, NativePalette.surface],
-                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                          : AnyShapeStyle(NativePalette.surface))
+            .frame(width: 28, height: 28)
+            .background(hovered ? NativeTimeMachinePalette.hoverRow : .clear, in: Circle())
+            .onHover { hovered = $0 }
+    }
+}
+
+private struct NativeDockHoverAction<Label: View>: View {
+    let disabled: Bool
+    let helpText: String
+    let action: () -> Void
+    @ViewBuilder var label: Label
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            label
+                .foregroundStyle(hovered && !disabled ? NativePalette.text : NativePalette.text.opacity(0.8))
+                .background(hovered && !disabled ? NativeTimeMachinePalette.hoverRow : .clear, in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(disabled)
+        .opacity(disabled ? 0.35 : 1)
+        .help(helpText)
+        .accessibilityLabel(helpText)
+        .onHover { hovered = $0 }
+    }
+}
+
+// MARK: - Editorial Typography & Minimalist Donut Inspector
+
+struct NativeEditorialMoney: View {
+    let amount: Double
+    var heroSize: CGFloat = 46
+    let reducedMotion: Bool
+
+    private var components: (prefix: String, integer: String, fraction: String) {
+        let formatted = money(amount)
+        let firstDigit = formatted.firstIndex { $0.isNumber } ?? formatted.endIndex
+        let prefix = String(formatted[..<firstDigit])
+        let rest = String(formatted[firstDigit...])
+        if let dot = rest.lastIndex(where: { $0 == "." || $0 == "," }),
+           rest.distance(from: dot, to: rest.endIndex) == 3 {
+            return (prefix, String(rest[..<dot]), String(rest[dot...]))
+        }
+        return (prefix, rest, "")
+    }
+
+    var body: some View {
+        let parts = components
+        let subSize = round(heroSize * 0.56)
+        (Text(parts.prefix)
+            .font(.system(size: subSize, weight: .medium))
+            .foregroundStyle(NativePalette.secondary.opacity(0.75))
+        + Text(parts.integer)
+            .font(.system(size: heroSize, weight: .semibold))
+            .foregroundStyle(NativePalette.text)
+        + Text(parts.fraction)
+            .font(.system(size: subSize, weight: .regular))
+            .foregroundStyle(NativePalette.secondary.opacity(0.48)))
+            .tracking(-1.4)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.55)
+            .contentTransition(reducedMotion ? .opacity : .numericText())
+            .financialPrivacy()
+    }
+}
+
+struct NativeAssetDonut: View {
+    struct Slice: Identifiable {
+        let id: UUID
+        let name: String
+        let amount: Double
+        let color: Color
+    }
+
+    let slices: [Slice]
+    @Binding var hoveredID: UUID?
+    var diameter: CGFloat = 128
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reducedMotion
+
+    init(slices: [Slice], hoveredID: Binding<UUID?>, diameter: CGFloat = 128) {
+        self.slices = slices
+        self._hoveredID = hoveredID
+        self.diameter = diameter
+    }
+
+    private var total: Double { slices.reduce(0) { $0 + $1.amount } }
+    private var hoveredSlice: Slice? { slices.first { $0.id == hoveredID } }
+
+    private struct ArcSegment: Identifiable {
+        let slice: Slice
+        let startFraction: CGFloat
+        let endFraction: CGFloat
+        var id: UUID { slice.id }
+    }
+
+    private var segments: [ArcSegment] {
+        guard total > 0 else { return [] }
+        let positive = slices.filter { $0.amount > 0 }
+        let gap: CGFloat = positive.count > 1 ? 0.0085 : 0
+        var cursor: CGFloat = 0
+        return positive.map { slice in
+            let span = CGFloat(slice.amount / total)
+            let start = cursor + gap * 0.5
+            let end = max(start + 0.004, cursor + span - gap * 0.5)
+            cursor += span
+            return ArcSegment(slice: slice, startFraction: start, endFraction: min(1, end))
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke((colorScheme == .dark ? Color.white : Color.black).opacity(0.05), lineWidth: 10)
+                .frame(width: diameter, height: diameter)
+
+            ForEach(segments) { seg in
+                let isFocused = hoveredID == seg.id
+                let isDimmed = hoveredID != nil && !isFocused
+                Circle()
+                    .trim(from: seg.startFraction, to: seg.endFraction)
+                    .stroke(seg.slice.color, style: StrokeStyle(lineWidth: isFocused ? 13 : 10, lineCap: .butt))
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: diameter, height: diameter)
+                    .opacity(isDimmed ? 0.34 : 1)
             }
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(NativePalette.line))
+
+            VStack(spacing: 2) {
+                if let hoveredSlice, total > 0 {
+                    Text(hoveredSlice.name)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(NativePalette.secondary)
+                        .lineLimit(1)
+                        .frame(maxWidth: diameter - 34)
+                    Text((hoveredSlice.amount / total).formatted(.percent.precision(.fractionLength(1))))
+                        .font(.system(size: 18, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.accent)
+                        .financialPrivacy()
+                } else {
+                    Text(AppLocalization.string("总资产"))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(NativePalette.secondary)
+                    Text("¥" + total.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(AppLocalization.currentLocale)))
+                        .font(.system(size: 17, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .frame(maxWidth: diameter - 28)
+                        .financialPrivacy()
+                }
+            }
+        }
+        .frame(width: diameter + 14, height: diameter + 14)
+        .contentShape(Circle())
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let location):
+                let center = (diameter + 14) / 2
+                let dx = location.x - center
+                let dy = location.y - center
+                let distance = hypot(dx, dy)
+                let inner = diameter / 2 - 14
+                let outer = diameter / 2 + 10
+                guard distance >= inner, distance <= outer else {
+                    hoveredID = nil
+                    return
+                }
+                var angle = atan2(dy, dx) + .pi / 2
+                if angle < 0 { angle += 2 * .pi }
+                let fraction = angle / (2 * .pi)
+                hoveredID = segments.first { fraction >= $0.startFraction && fraction <= $0.endFraction }?.id
+            case .ended:
+                hoveredID = nil
+            }
+        }
+        .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: hoveredID)
+    }
+}
+
+struct NativeMinimalInspectorRow: View {
+    let name: String
+    let amountText: String
+    let share: Double
+    let iconKey: String?
+    let group: AssetGroup?
+    let tone: Color
+    let highlighted: Bool
+    let onHover: (Bool) -> Void
+    @State private var localHover = false
+
+    init(name: String, amountText: String, share: Double, iconKey: String?, group: AssetGroup?,
+         tone: Color, highlighted: Bool, onHover: @escaping (Bool) -> Void) {
+        self.name = name
+        self.amountText = amountText
+        self.share = share
+        self.iconKey = iconKey
+        self.group = group
+        self.tone = tone
+        self.highlighted = highlighted
+        self.onHover = onHover
+    }
+
+    var body: some View {
+        HStack(spacing: 10) {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(NativeTimeMachinePalette.iconWell)
+                .frame(width: 28, height: 28)
+                .overlay {
+                    NativeAssetIcon(key: iconKey, group: group, title: name, size: 15)
+                }
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(NativePalette.text)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(tone)
+                        .frame(width: 5, height: 5)
+                    Text(share.formatted(.percent.precision(.fractionLength(1))))
+                        .font(.system(size: 11))
+                        .monospacedDigit()
+                        .foregroundStyle(NativePalette.secondary.opacity(0.8))
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .financialPrivacy()
+                }
+            }
+
+            Spacer(minLength: 6)
+
+            Text(amountText)
+                .font(.system(size: 13, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(NativePalette.text)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
+                .financialPrivacy()
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 7)
+        .background((localHover || highlighted) ? NativeTimeMachinePalette.hoverRow : .clear,
+                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { inside in
+            localHover = inside
+            onHover(inside)
+        }
+    }
+}
+
+// MARK: - Cinema Interactive Area Chart
+
+struct NativeTimeMachineChart: View {
+    let summaries: [TimeMachineSnapshotProjection]
+    let revision: String
+    let showsTotalAssets: Bool
+    let showsGoldEquivalent: Bool
+    let selection: Int?
+    let onHover: (Int?) -> Void
+    let onSelect: (Int) -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovered: Int?
+    @State private var domain: (low: Double, span: Double) = (0, 1)
+    @State private var sampled: [(offset: Int, element: TimeMachineSnapshotProjection)] = []
+    @State private var goldPlot = NativeGoldEquivalentPlot([])
+
+    init(summaries: [TimeMachineSnapshotProjection], revision: String, showsTotalAssets: Bool,
+         showsGoldEquivalent: Bool, selection: Int?,
+         onHover: @escaping (Int?) -> Void, onSelect: @escaping (Int) -> Void) {
+        self.summaries = summaries
+        self.revision = revision
+        self.showsTotalAssets = showsTotalAssets
+        self.showsGoldEquivalent = showsGoldEquivalent
+        self.selection = selection
+        self.onHover = onHover
+        self.onSelect = onSelect
+    }
+
+    private var goldAxisVisible: Bool { showsGoldEquivalent && goldPlot.hasValues }
+    private var goldColor: Color { NativeTimeMachinePalette.sageSemantic }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let topPad: CGFloat = 16
+            let bottomPad: CGFloat = 24
+            let leadingAxis: CGFloat = goldAxisVisible ? 52 : 0
+            let trailingAxis: CGFloat = goldAxisVisible ? 64 : 56
+            let plotRect = CGRect(
+                x: leadingAxis,
+                y: topPad,
+                width: max(1, geometry.size.width - leadingAxis - trailingAxis),
+                height: max(1, geometry.size.height - topPad - bottomPad)
+            )
+            ZStack(alignment: .topLeading) {
+                if !summaries.isEmpty {
+                    Canvas { graphics, _ in
+                        drawGrid(in: &graphics, plot: plotRect)
+                        drawSeries(in: &graphics, plot: plotRect)
+                        drawAxes(in: &graphics, plot: plotRect)
+                    }
+                    .allowsHitTesting(false)
+
+                    if hovered == nil, let selection, summaries.indices.contains(selection) {
+                        selectionAnchor(for: summaries[selection], plot: plotRect)
+                            .allowsHitTesting(false)
+                    }
+
+                    if let index = hovered, summaries.indices.contains(index) {
+                        hoverOverlay(for: summaries[index], plot: plotRect)
+                            .allowsHitTesting(false)
+                    }
+
+                    Color.clear
+                        .frame(width: plotRect.width, height: plotRect.height + topPad)
+                        .offset(x: plotRect.minX, y: 0)
+                        .contentShape(Rectangle())
+                        .onContinuousHover { phase in
+                            switch phase {
+                            case .active(let location):
+                                let ratio = min(1, max(0, location.x / plotRect.width))
+                                let next = nearest(ratio)
+                                if next != hovered {
+                                    hovered = next
+                                    onHover(next)
+                                }
+                            case .ended:
+                                hovered = nil
+                                onHover(nil)
+                            }
+                        }
+                        .gesture(
+                            DragGesture(minimumDistance: 0)
+                                .onChanged { value in
+                                    let ratio = min(1, max(0, value.location.x / plotRect.width))
+                                    if let next = nearest(ratio) {
+                                        hovered = next
+                                        onHover(next)
+                                    }
+                                }
+                                .onEnded { value in
+                                    let ratio = min(1, max(0, value.location.x / plotRect.width))
+                                    if let next = nearest(ratio) {
+                                        hovered = nil
+                                        onSelect(next)
+                                    }
+                                }
+                        )
+                } else {
+                    Text(AppLocalization.string("暂无资产记录"))
+                        .font(NativeStyle.FontRole.body)
+                        .foregroundStyle(NativePalette.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+        }
+        .onAppear(perform: refreshPlot)
+        .onChange(of: revision) { _, _ in refreshPlot() }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(AppLocalization.string("资产走势"))
+        .accessibilityValue(summaries.last.map {
+            AppLocalization.format("总资产 %@，净资产 %@", NativeHomeStyle.amount($0.totalAssets), NativeHomeStyle.amount($0.totalAssets - $0.totalLiabilities))
+        } ?? AppLocalization.string("暂无资产记录"))
+    }
+
+    private func drawGrid(in graphics: inout GraphicsContext, plot: CGRect) {
+        let dashStyle = StrokeStyle(lineWidth: 0.5, dash: [2, 5])
+        for tick in 0..<4 {
+            let y = plot.minY + plot.height * CGFloat(tick) / 3
+            var line = Path()
+            line.move(to: CGPoint(x: plot.minX, y: y))
+            line.addLine(to: CGPoint(x: plot.maxX, y: y))
+            if tick == 3 {
+                graphics.stroke(line, with: .color(NativeTimeMachinePalette.hairline), lineWidth: 0.6)
+            } else {
+                graphics.stroke(line, with: .color(NativeTimeMachinePalette.gridLine), style: dashStyle)
+            }
+        }
+    }
+
+    private func drawSeries(in graphics: inout GraphicsContext, plot: CGRect) {
+        guard !sampled.isEmpty else { return }
+        let netPoints = sampled.map { screenPoint(for: $0.element, net: true, plot: plot) }
+        let totalPoints = sampled.map { screenPoint(for: $0.element, net: false, plot: plot) }
+
+        if netPoints.count > 1 {
+            let netCurve = Self.curvePath(points: netPoints)
+            var area = netCurve
+            area.addLine(to: CGPoint(x: netPoints.last!.x, y: plot.maxY))
+            area.addLine(to: CGPoint(x: netPoints.first!.x, y: plot.maxY))
+            area.closeSubpath()
+
+            let topAlpha = colorScheme == .dark ? 0.30 : 0.20
+            let midAlpha = colorScheme == .dark ? 0.08 : 0.055
+            graphics.fill(
+                area,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: NativePalette.accent.opacity(topAlpha), location: 0),
+                        .init(color: NativePalette.accent.opacity(midAlpha), location: 0.62),
+                        .init(color: NativePalette.accent.opacity(0), location: 1)
+                    ]),
+                    startPoint: CGPoint(x: plot.midX, y: plot.minY),
+                    endPoint: CGPoint(x: plot.midX, y: plot.maxY)
+                )
+            )
+
+            if showsTotalAssets {
+                let totalCurve = Self.curvePath(points: totalPoints)
+                graphics.stroke(
+                    totalCurve,
+                    with: .color(NativePalette.chartSecondary.opacity(colorScheme == .dark ? 0.52 : 0.58)),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            graphics.stroke(
+                netCurve,
+                with: .color(NativePalette.accent.opacity(colorScheme == .dark ? 0.25 : 0.14)),
+                style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
+            )
+            graphics.stroke(
+                netCurve,
+                with: .color(NativePalette.accent),
+                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
+            )
+        }
+
+        if goldAxisVisible {
+            let transform = CGAffineTransform(translationX: plot.minX, y: plot.minY)
+                .scaledBy(x: plot.width, y: plot.height)
+            graphics.stroke(
+                goldPlot.path.applying(transform),
+                with: .color(goldColor),
+                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3])
+            )
+        }
+    }
+
+    private func drawAxes(in graphics: inout GraphicsContext, plot: CGRect) {
+        let labelFont = Font.system(size: 10.5).monospacedDigit()
+        let labelColor = NativePalette.secondary.opacity(0.68)
+
+        for tick in 0..<4 {
+            let y = plot.minY + plot.height * CGFloat(tick) / 3
+            let value = domain.low + domain.span * (1 - Double(tick) / 3)
+            let formatted = "¥" + value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(AppLocalization.currentLocale))
+            let text = Text(formatted).font(labelFont).foregroundStyle(labelColor)
+            if goldAxisVisible {
+                graphics.draw(text, at: CGPoint(x: plot.minX - 8, y: y), anchor: .trailing)
+                let goldValue = goldPlot.low + goldPlot.span * (1 - Double(tick) / 3)
+                let goldText = Text(goldValue.formatted(.number.precision(.significantDigits(1...4))) + " g")
+                    .font(labelFont).foregroundStyle(goldColor)
+                graphics.draw(goldText, at: CGPoint(x: plot.maxX + 12, y: y), anchor: .leading)
+            } else {
+                graphics.draw(text, at: CGPoint(x: plot.maxX + 14, y: y), anchor: .leading)
+            }
+        }
+
+        guard let first = summaries.first?.date, let last = summaries.last?.date else { return }
+        let span = last.timeIntervalSince(first)
+        let tickCount = span <= 0 ? 1 : (plot.width >= 520 ? 4 : 3)
+        let y = plot.maxY + 13
+        for tick in 0..<tickCount {
+            let ratio = tickCount == 1 ? 1.0 : Double(tick) / Double(tickCount - 1)
+            let date = first.addingTimeInterval(span * ratio)
+            let x = plot.minX + plot.width * ratio
+            let anchor: UnitPoint = tickCount == 1 ? .trailing : (tick == 0 ? .leading : (tick == tickCount - 1 ? .trailing : .center))
+            let formatted = date.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).locale(AppLocalization.currentLocale))
+            graphics.draw(Text(formatted).font(labelFont).foregroundStyle(labelColor), at: CGPoint(x: x, y: y), anchor: anchor)
+        }
+    }
+
+    private func selectionAnchor(for summary: TimeMachineSnapshotProjection, plot: CGRect) -> some View {
+        let netPt = screenPoint(for: summary, net: true, plot: plot)
+        let totalPt = screenPoint(for: summary, net: false, plot: plot)
+        let coreFill = colorScheme == .dark ? NativeTimeMachinePalette.cinemaDepth : NativePalette.canvas
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(LinearGradient(
+                    colors: [NativePalette.accent.opacity(0.28), NativePalette.accent.opacity(0.03)],
+                    startPoint: .top, endPoint: .bottom
+                ))
+                .frame(width: 1, height: plot.height)
+                .offset(x: netPt.x - 0.5, y: plot.minY)
+
+            if showsTotalAssets {
+                Circle()
+                    .fill(NativePalette.chartSecondary)
+                    .overlay(Circle().strokeBorder(coreFill, lineWidth: 1.5))
+                    .frame(width: 6.5, height: 6.5)
+                    .position(totalPt)
+            }
+
+            if goldAxisVisible, let goldVal = NativeGoldEquivalentPlot.value(summary) {
+                let gy = plot.minY + (1 - (goldVal - goldPlot.low) / goldPlot.span) * plot.height
+                Circle()
+                    .fill(goldColor)
+                    .overlay(Circle().strokeBorder(coreFill, lineWidth: 1.5))
+                    .frame(width: 6.5, height: 6.5)
+                    .position(x: netPt.x, y: gy)
+            }
+
+            Circle()
+                .fill(NativePalette.accent.opacity(0.14))
+                .frame(width: 24, height: 24)
+                .position(netPt)
+            Circle()
+                .fill(NativePalette.accent)
+                .frame(width: 10, height: 10)
+                .position(netPt)
+            Circle()
+                .fill(coreFill)
+                .frame(width: 4.5, height: 4.5)
+                .position(netPt)
+        }
+    }
+
+    private func hoverOverlay(for summary: TimeMachineSnapshotProjection, plot: CGRect) -> some View {
+        let netPt = screenPoint(for: summary, net: true, plot: plot)
+        let totalPt = screenPoint(for: summary, net: false, plot: plot)
+        let coreFill = colorScheme == .dark ? NativeTimeMachinePalette.cinemaDepth : NativePalette.canvas
+        let tooltipWidth: CGFloat = 176
+        let placeLeft = netPt.x + 16 + tooltipWidth > plot.maxX
+        let tooltipX = placeLeft ? max(plot.minX + 4, netPt.x - 16 - tooltipWidth) : min(plot.maxX - tooltipWidth - 4, netPt.x + 16)
+
+        return ZStack(alignment: .topLeading) {
+            Rectangle()
+                .fill(NativePalette.accent.opacity(0.45))
+                .frame(width: 1, height: plot.height)
+                .offset(x: netPt.x - 0.5, y: plot.minY)
+
+            if showsTotalAssets {
+                Circle()
+                    .fill(NativePalette.chartSecondary)
+                    .overlay(Circle().strokeBorder(coreFill, lineWidth: 1.5))
+                    .frame(width: 7.5, height: 7.5)
+                    .position(totalPt)
+            }
+
+            if goldAxisVisible, let goldVal = NativeGoldEquivalentPlot.value(summary) {
+                let gy = plot.minY + (1 - (goldVal - goldPlot.low) / goldPlot.span) * plot.height
+                Circle()
+                    .fill(goldColor)
+                    .overlay(Circle().strokeBorder(coreFill, lineWidth: 1.5))
+                    .frame(width: 7.5, height: 7.5)
+                    .position(x: netPt.x, y: gy)
+            }
+
+            Circle()
+                .fill(NativePalette.accent.opacity(0.22))
+                .frame(width: 24, height: 24)
+                .position(netPt)
+            Circle()
+                .fill(NativePalette.accent)
+                .overlay(Circle().strokeBorder(coreFill, lineWidth: 2))
+                .frame(width: 10.5, height: 10.5)
+                .position(netPt)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text(summary.date.formatted(.dateTime.year().month().day().locale(AppLocalization.currentLocale)))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(NativePalette.text)
+                    .monospacedDigit()
+                tooltipRow(color: NativePalette.accent, label: "净资产", value: money(summary.totalAssets - summary.totalLiabilities))
+                if showsTotalAssets {
+                    tooltipRow(color: NativePalette.chartSecondary, label: "总资产", value: money(summary.totalAssets))
+                }
+                if showsGoldEquivalent {
+                    let goldText = NativeGoldEquivalentPlot.value(summary)
+                        .map { $0.formatted(.number.precision(.fractionLength(0...4))) + " g" } ?? "—"
+                    tooltipRow(color: goldColor, label: "等值黄金", value: goldText)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(width: tooltipWidth, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(.ultraThinMaterial)
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NativeTimeMachinePalette.popoverSurface.opacity(0.82)))
+            }
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NativeTimeMachinePalette.hairline, lineWidth: 0.6))
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.10), radius: 16, y: 6)
+            .offset(x: tooltipX, y: plot.minY + 4)
+        }
+    }
+
+    private func tooltipRow(color: Color, label: String, value: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(color).frame(width: 5.5, height: 5.5)
+            Text(AppLocalization.string(label))
+                .font(.system(size: 11))
+                .foregroundStyle(NativePalette.secondary)
+            Spacer(minLength: 4)
+            Text(value)
+                .font(.system(size: 11, weight: .medium))
+                .monospacedDigit()
+                .foregroundStyle(NativePalette.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+    }
+
+    private func screenPoint(for summary: TimeMachineSnapshotProjection, net: Bool, plot: CGRect) -> CGPoint {
+        let first = summaries.first?.date.timeIntervalSinceReferenceDate ?? 0
+        let last = summaries.last?.date.timeIntervalSinceReferenceDate ?? 1
+        let xRatio = summaries.count == 1 ? 1 : (summary.date.timeIntervalSinceReferenceDate - first) / max(last - first, 1)
+        let value = summary.totalAssets - (net ? summary.totalLiabilities : 0)
+        let yRatio = 1 - (value - domain.low) / domain.span
+        return CGPoint(x: plot.minX + xRatio * plot.width, y: plot.minY + yRatio * plot.height)
+    }
+
+    private func nearest(_ ratio: Double) -> Int? {
+        guard let first = summaries.first, let last = summaries.last else { return nil }
+        let target = first.date.timeIntervalSinceReferenceDate + ratio * last.date.timeIntervalSince(first.date)
+        var low = 0, high = summaries.count
+        while low < high {
+            let mid = (low + high) / 2
+            if summaries[mid].date.timeIntervalSinceReferenceDate < target { low = mid + 1 } else { high = mid }
+        }
+        if low == 0 { return 0 }
+        if low == summaries.count { return low - 1 }
+        return abs(summaries[low - 1].date.timeIntervalSinceReferenceDate - target)
+            <= abs(summaries[low].date.timeIntervalSinceReferenceDate - target) ? low - 1 : low
+    }
+
+    private func refreshPlot() {
+        let values = summaries.flatMap {
+            showsTotalAssets ? [$0.totalAssets, $0.totalAssets - $0.totalLiabilities] : [$0.totalAssets - $0.totalLiabilities]
+        }.filter(\.isFinite)
+        let low = values.min() ?? 0, high = values.max() ?? 1
+        let span = max(high - low, max(max(abs(low), abs(high)) * 0.02, 1))
+        let paddedLow = low >= 0 ? max(0, low - span * 0.08) : low - span * 0.08
+        let paddedHigh = high + span * 0.12
+        func roundedStep(_ value: Double) -> Double {
+            let magnitude = pow(10, floor(log10(value)))
+            let fraction = value / magnitude
+            return ([1.0, 2, 2.5, 5, 10].first { $0 >= fraction } ?? 10) * magnitude
+        }
+        var step = roundedStep((paddedHigh - paddedLow) / 3)
+        var lower = floor(paddedLow / step) * step
+        while lower + step * 3 < high {
+            step = roundedStep(step * 1.01)
+            lower = floor(paddedLow / step) * step
+        }
+        domain = (low: lower, span: step * 3)
+        sampled = NativeStaticTrendCanvas.sample(summaries, limit: 600)
+        goldPlot = NativeGoldEquivalentPlot(summaries)
+        hovered = nil
+    }
+
+    /// Fritsch-Carlson monotone cubic spline for smooth, overshoot-free curves on moderate series.
+    private static func curvePath(points: [CGPoint]) -> Path {
+        var path = Path()
+        guard let first = points.first else { return path }
+        path.move(to: first)
+        let n = points.count
+        guard n > 1 else { return path }
+        if n == 2 || n > 160 {
+            for point in points.dropFirst() { path.addLine(to: point) }
+            return path
+        }
+        var dx = [CGFloat](repeating: 0, count: n - 1)
+        var slopes = [CGFloat](repeating: 0, count: n - 1)
+        for i in 0..<(n - 1) {
+            dx[i] = max(points[i + 1].x - points[i].x, 1e-4)
+            slopes[i] = (points[i + 1].y - points[i].y) / dx[i]
+        }
+        var m = [CGFloat](repeating: 0, count: n)
+        m[0] = slopes[0]
+        m[n - 1] = slopes[n - 2]
+        for i in 1..<(n - 1) {
+            if slopes[i - 1] * slopes[i] <= 0 {
+                m[i] = 0
+            } else {
+                m[i] = (slopes[i - 1] + slopes[i]) * 0.5
+            }
+        }
+        for i in 0..<(n - 1) {
+            if abs(slopes[i]) < 1e-6 {
+                m[i] = 0; m[i + 1] = 0
+            } else {
+                let a = m[i] / slopes[i]
+                let b = m[i + 1] / slopes[i]
+                let norm = a * a + b * b
+                if norm > 9 {
+                    let tau = 3 / sqrt(norm)
+                    m[i] = tau * a * slopes[i]
+                    m[i + 1] = tau * b * slopes[i]
+                }
+            }
+        }
+        for i in 0..<(n - 1) {
+            let third = dx[i] / 3
+            let c1 = CGPoint(x: points[i].x + third, y: points[i].y + m[i] * third)
+            let c2 = CGPoint(x: points[i + 1].x - third, y: points[i + 1].y - m[i + 1] * third)
+            path.addCurve(to: points[i + 1], control1: c1, control2: c2)
+        }
+        return path
     }
 }
 
