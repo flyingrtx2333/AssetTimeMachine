@@ -40,6 +40,8 @@
 		93C1C3B700BA5FE99B0E13F6 /* PortfolioMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E9BB4219E30CF68C9521F54 /* PortfolioMetrics.swift */; };
 		947AE3D68B3FD7058E1EA434 /* AppLanguage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E315C3620652303A258541E2 /* AppLanguage.swift */; };
 		953E4A5EF7F36A76B12E3BE9 /* NativeRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 590FB9EB5DB0BAC9A091E7B0 /* NativeRootView.swift */; };
+		ATMS30000000000000000001 /* NativeTimeMachineView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS30000000000000000002 /* NativeTimeMachineView.swift */; };
+		ATMS30000000000000000003 /* NativeTimeMachineCharts.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS30000000000000000004 /* NativeTimeMachineCharts.swift */; };
 		99FF3F4C930A18363974A8C2 /* SnapshotService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC52496B444202F8A158B38 /* SnapshotService.swift */; };
 		9DBFFE9C614F51EB77D94BA4 /* AssetItemService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B935C543B527518FF4DB5B51 /* AssetItemService.swift */; };
 		A56C3E641BBD68CAD34DE961 /* BacktestCoreAliases.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BB546E1AFA9B8F60741AE44 /* BacktestCoreAliases.swift */; };
@@ -47,6 +49,7 @@
 		A9B877182CED0E35006CA628 /* BacktestRecordAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0BB23F73C411E997340E5FD /* BacktestRecordAdapter.swift */; };
 		AA6C8FC7E6C69147394F5D93 /* NativeQuantProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDC4A9E7614724BEA01EB4C3 /* NativeQuantProbe.swift */; };
 		AF45FA76FC316E8D7F0BE703 /* AssetTimeMachineBacktestCore in Frameworks */ = {isa = PBXBuildFile; productRef = 691A9C9E9D43EA6AFED57075 /* AssetTimeMachineBacktestCore */; };
+		ATMS10000000000000000001 /* ATMSync in Frameworks */ = {isa = PBXBuildFile; productRef = ATMS10000000000000000002 /* ATMSync */; };
 		BC4DE08D7C50917A7076384C /* AppPreviewSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A04E05D8441C9EA7496A389F /* AppPreviewSession.swift */; };
 		CBD5E17F777071A66A0817A9 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 278AE097AF86FDF8B634D679 /* Models.swift */; };
 		D4039D7A185277D669C01A80 /* BacktestPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09793A1C6D886275C4CE8FD3 /* BacktestPresentation.swift */; };
@@ -54,6 +57,10 @@
 		ACDA11000000000000000001 /* AssetChangeCalendarData.swift in Sources */ = {isa = PBXBuildFile; fileRef = ACDA11000000000000000002 /* AssetChangeCalendarData.swift */; };
 		E6A9A0FC7696BA66BEA46A2B /* NativeApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 25092AB680675B86EFB10D5C /* NativeApp.swift */; };
 		EA92D9D1AC4ABC3071448971 /* CloudSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = D13973F84A63B5D21627C867 /* CloudSync.swift */; };
+		ATMS20000000000000000001 /* ImportExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS20000000000000000002 /* ImportExportService.swift */; };
+		ATMS20000000000000000003 /* SyncMergeService.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS20000000000000000004 /* SyncMergeService.swift */; };
+		ATMS20000000000000000005 /* CloudSyncAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS20000000000000000006 /* CloudSyncAPI.swift */; };
+		ATMS20000000000000000007 /* CloudSyncViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = ATMS20000000000000000008 /* CloudSyncViews.swift */; };
 		ED50F758B9188301358ABD11 /* AssetIconRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A90C2E2342BCB7D00AEC18A /* AssetIconRegistry.swift */; };
 		F673D9F17E55BC6261BC1BDA /* NativeQuantView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F627A0263BDF15F3CF6CB90 /* NativeQuantView.swift */; };
 		81795C1AEB9449819A84894E /* NativeAssetChangeCalendar.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA52BC78366B4606A01B235E /* NativeAssetChangeCalendar.swift */; };
@@ -84,6 +91,8 @@
 		51FB2156B08D19A4495A62D9 /* AppFormatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppFormatters.swift; sourceTree = "<group>"; };
 		53FFB314C3123870036863C9 /* NativeMutationProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMutationProbe.swift; sourceTree = "<group>"; };
 		590FB9EB5DB0BAC9A091E7B0 /* NativeRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeRootView.swift; sourceTree = "<group>"; };
+		ATMS30000000000000000002 /* NativeTimeMachineView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTimeMachineView.swift; sourceTree = "<group>"; };
+		ATMS30000000000000000004 /* NativeTimeMachineCharts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeTimeMachineCharts.swift; sourceTree = "<group>"; };
 		5A90C2E2342BCB7D00AEC18A /* AssetIconRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AssetIconRegistry.swift; sourceTree = "<group>"; };
 		608DA2E8E3697651630754D4 /* BacktestModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BacktestModels.swift; sourceTree = "<group>"; };
 		63829A33D7A3C6DAA43982F7 /* ImportExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExport.swift; sourceTree = "<group>"; };
@@ -104,6 +113,10 @@
 		C686003311D878D65DA6E8AB /* BacktestEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BacktestEngine.swift; sourceTree = "<group>"; };
 		D0BB23F73C411E997340E5FD /* BacktestRecordAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BacktestRecordAdapter.swift; sourceTree = "<group>"; };
 		D13973F84A63B5D21627C867 /* CloudSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSync.swift; sourceTree = "<group>"; };
+		ATMS20000000000000000002 /* ImportExportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportExportService.swift; sourceTree = "<group>"; };
+		ATMS20000000000000000004 /* SyncMergeService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncMergeService.swift; sourceTree = "<group>"; };
+		ATMS20000000000000000006 /* CloudSyncAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncAPI.swift; sourceTree = "<group>"; };
+		ATMS20000000000000000008 /* CloudSyncViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudSyncViews.swift; sourceTree = "<group>"; };
 		D76C022EA68B239A6C4FD2A8 /* NativeQuantStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeQuantStore.swift; sourceTree = "<group>"; };
 		DE21D2489D0DA403E4865925 /* AdvancedBacktestDataSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AdvancedBacktestDataSupport.swift; sourceTree = "<group>"; };
 		DECFE07C5EB39467ACA4A95D /* StrategyAdviceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StrategyAdviceService.swift; sourceTree = "<group>"; };
@@ -119,6 +132,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				AF45FA76FC316E8D7F0BE703 /* AssetTimeMachineBacktestCore in Frameworks */,
+				ATMS10000000000000000001 /* ATMSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -140,6 +154,8 @@
 				0F627A0263BDF15F3CF6CB90 /* NativeQuantView.swift */,
 				BBDB1DF22DB5B315C52BB4DD /* NativeRecordsSettings.swift */,
 				590FB9EB5DB0BAC9A091E7B0 /* NativeRootView.swift */,
+				ATMS30000000000000000002 /* NativeTimeMachineView.swift */,
+				ATMS30000000000000000004 /* NativeTimeMachineCharts.swift */,
 				896579547229527DF290A0F6 /* NativeStoreBootstrap.swift */,
 				C3CC8734AAEE5D6EF3A5CBFE /* NativeTrendVideoExporter.swift */,
 			);
@@ -233,6 +249,10 @@
 				1BF35E0EE609182A53584F88 /* Assets.xcassets */,
 				D13973F84A63B5D21627C867 /* CloudSync.swift */,
 				63829A33D7A3C6DAA43982F7 /* ImportExport.swift */,
+				ATMS20000000000000000002 /* ImportExportService.swift */,
+				ATMS20000000000000000004 /* SyncMergeService.swift */,
+				ATMS20000000000000000006 /* CloudSyncAPI.swift */,
+				ATMS20000000000000000008 /* CloudSyncViews.swift */,
 				7160C9E13C52CAA0861DDAC3 /* Localizable.xcstrings */,
 				3FA140E2BAC03307E00CA8A2 /* MarketAssetCatalog.swift */,
 				278AE097AF86FDF8B634D679 /* Models.swift */,
@@ -260,6 +280,7 @@
 			name = AssetTimeMachineNativeMac;
 			packageProductDependencies = (
 				691A9C9E9D43EA6AFED57075 /* AssetTimeMachineBacktestCore */,
+				ATMS10000000000000000002 /* ATMSync */,
 			);
 			productName = AssetTimeMachineNativeMac;
 			productReference = F201358FC51398ECD5A35C34 /* AssetTimeMachineNativeMac.app */;
@@ -291,6 +312,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				0CF0FB9B2B6F7DFE51271EED /* XCLocalSwiftPackageReference ".." */,
+				ATMS10000000000000000003 /* XCLocalSwiftPackageReference "../Packages/ATMSync" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 3D0059EA0A615CAFC467368E /* Products */;
@@ -339,6 +361,10 @@
 				A9B877182CED0E35006CA628 /* BacktestRecordAdapter.swift in Sources */,
 				EA92D9D1AC4ABC3071448971 /* CloudSync.swift in Sources */,
 				864EAAB296DAE7896DF0C873 /* ImportExport.swift in Sources */,
+				ATMS20000000000000000001 /* ImportExportService.swift in Sources */,
+				ATMS20000000000000000003 /* SyncMergeService.swift in Sources */,
+				ATMS20000000000000000005 /* CloudSyncAPI.swift in Sources */,
+				ATMS20000000000000000007 /* CloudSyncViews.swift in Sources */,
 				560FCD929003FB3497021D44 /* KeychainTokenStore.swift in Sources */,
 				20C6A3639DA5AC9C0528CB1C /* MarketAssetCatalog.swift in Sources */,
 				ADE913B89D21414CB982B9E0 /* MarketAssetTrendSheet.swift in Sources */,
@@ -356,6 +382,8 @@
 				F673D9F17E55BC6261BC1BDA /* NativeQuantView.swift in Sources */,
 				87C19780F16C34CE1F7A45C8 /* NativeRecordsSettings.swift in Sources */,
 				953E4A5EF7F36A76B12E3BE9 /* NativeRootView.swift in Sources */,
+				ATMS30000000000000000001 /* NativeTimeMachineView.swift in Sources */,
+				ATMS30000000000000000003 /* NativeTimeMachineCharts.swift in Sources */,
 				82BA9E036123E4356707CC64 /* NativeStoreBootstrap.swift in Sources */,
 				8DA7A41993FF045D97C85A0E /* NativeTrendVideoExporter.swift in Sources */,
 				9110E39ED2FAF0C74303E878 /* PortfolioCalculator.swift in Sources */,
@@ -563,12 +591,20 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = ..;
 		};
+		ATMS10000000000000000003 /* XCLocalSwiftPackageReference "../Packages/ATMSync" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../Packages/ATMSync;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
 		691A9C9E9D43EA6AFED57075 /* AssetTimeMachineBacktestCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = AssetTimeMachineBacktestCore;
+		};
+		ATMS10000000000000000002 /* ATMSync */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ATMSync;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

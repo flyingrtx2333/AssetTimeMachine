@@ -72,6 +72,7 @@
 
 /* Begin PBXBuildFile section */
         ATMC00000000000000000001 /* BacktestCore in Frameworks */ = {isa = PBXBuildFile; productRef = ATMC00000000000000000002 /* AssetTimeMachineBacktestCore */; };
+        ATMS00000000000000000001 /* ATMSync in Frameworks */ = {isa = PBXBuildFile; productRef = ATMS00000000000000000002 /* ATMSync */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -80,6 +81,7 @@
 			buildActionMask = 2147483647;
 			files = (
                 ATMC00000000000000000001 /* BacktestCore in Frameworks */,
+                ATMS00000000000000000001 /* ATMSync in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -136,6 +138,7 @@
 			name = AssetTimeMachine;
 			packageProductDependencies = (
                 ATMC00000000000000000002 /* AssetTimeMachineBacktestCore */,
+                ATMS00000000000000000002 /* ATMSync */,
 			);
 			productName = AssetTimeMachine;
 			productReference = 8B7089512F9CFC8400B7D1C7 /* AssetTimeMachine.app */;
@@ -202,7 +205,10 @@
 				en,
 				Base,
 			);
-			packageReferences = (ATMC00000000000000000003 /* Backtest package */);
+			packageReferences = (
+				ATMC00000000000000000003 /* Backtest package */,
+				ATMS00000000000000000003 /* ATMSync package */,
+			);
             mainGroup = 8B7089482F9CFC8400B7D1C7;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
@@ -260,9 +266,11 @@
 
 /* Begin XCLocalSwiftPackageReference section */
         ATMC00000000000000000003 /* Backtest package */ = {isa = XCLocalSwiftPackageReference; relativePath = .; };
+        ATMS00000000000000000003 /* ATMSync package */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/ATMSync; };
 /* End XCLocalSwiftPackageReference section */
 /* Begin XCSwiftPackageProductDependency section */
         ATMC00000000000000000002 /* AssetTimeMachineBacktestCore */ = {isa = XCSwiftPackageProductDependency; productName = AssetTimeMachineBacktestCore; };
+        ATMS00000000000000000002 /* ATMSync */ = {isa = XCSwiftPackageProductDependency; productName = ATMSync; };
 /* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */

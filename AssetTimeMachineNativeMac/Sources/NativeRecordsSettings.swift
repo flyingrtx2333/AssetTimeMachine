@@ -1,6 +1,7 @@
 import AppKit
 import AuthenticationServices
 import CryptoKit
+import ATMSync
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
