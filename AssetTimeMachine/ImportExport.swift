@@ -17,6 +17,10 @@ nonisolated struct ExportPayload: Codable, Sendable {
         deletions ?? []
     }
 
+    var syncedPreferences: SyncedPreferences {
+        SyncedPreferences(monthlyExpenseEstimate: monthlyExpenseEstimate)
+    }
+
     typealias MonthlyExpenseLinePayload = ATMSync.MonthlyExpenseLinePayload
     typealias MonthlyExpenseEstimatePayload = ATMSync.MonthlyExpenseEstimatePayload
 

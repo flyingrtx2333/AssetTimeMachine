@@ -6,7 +6,7 @@ import tempfile
 
 def test_time_machine_comparison():
     root = Path(__file__).resolve().parents[1]
-    source = (root / "AssetTimeMachineNativeMac/Sources/NativeRootView.swift").read_text()
+    source = (root / "AssetTimeMachineNativeMac/Sources/NativeTimeMachineView.swift").read_text()
     comparison = source[source.index("struct NativeTimeMachineComparison {"):source.index("struct NativeTimeMachineView: View {")]
     cases = """
     let gain = NativeTimeMachineComparison(current: 120, baseline: 100)

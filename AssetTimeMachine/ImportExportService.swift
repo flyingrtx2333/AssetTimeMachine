@@ -786,7 +786,7 @@ enum ImportExportService {
                 try context.save()
             }
             if saveChanges, let monthlyExpenseEstimate = payload.monthlyExpenseEstimate {
-                MonthlyExpenseSyncStore.applySyncedPayload(monthlyExpenseEstimate)
+                MonthlyExpenseSyncStore.applySyncedPreferences(SyncedPreferences(monthlyExpenseEstimate: monthlyExpenseEstimate))
             }
         } catch {
             context.rollback()

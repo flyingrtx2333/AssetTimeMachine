@@ -2,30 +2,50 @@
 set -euo pipefail
 
 # Native Mac TestFlight one-command publisher (App ID 6842266199 / com.flyingrtx.AssetTimeMachine.mac).
-# Serialized via host-wide publisher.lock; exports clean git archive, verifies exact Apple ASSET MD5/size,
-# polls until VALID, writes 3 localized notes, links flyingrtx internal group, and writes release-receipt.json.
+# Acquires host-wide publisher.lock BEFORE touching any directory, checks App Store Connect for existing
+# builds/uploads, refuses to overwrite existing local archives/receipts, archives from clean git snapshot,
+# verifies exact Apple ASSET MD5/size, polls VALID, writes 3 localized notes, links flyingrtx, and writes receipt.
+
+# Serialize all AssetTimeMachine releases on this Mac before any filesystem or ASC actions.
+if [[ "${ATM_RELEASE_LOCK_HELD:-0}" != 1 ]]; then
+    exec python3 - "$0" "$@" <<'LOCK'
+import fcntl, os, pathlib, subprocess, sys
+folder = pathlib.Path.home() / "Library/Caches/AssetTimeMachineRelease"
+folder.mkdir(parents=True, exist_ok=True)
+with (folder / "publisher.lock").open("a+") as handle:
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        raise SystemExit("Another AssetTimeMachine release is active on this Mac. Wait for it to finish.")
+    os.environ["ATM_RELEASE_LOCK_HELD"] = "1"
+    result = subprocess.run(["/bin/bash", sys.argv[1], *sys.argv[2:]], pass_fds=(handle.fileno(),))
+    raise SystemExit(result.returncode)
+LOCK
+fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ASC_ENV="${ASC_ENV:-$HOME/.appstoreconnect/assettimemachine.env}"
 TEAM_ID="8BPSC5L74V"
 MAC_APP_ID="6842266199"
-IOS_APP_ID="6764277773"
 REV="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 VERSION=""
 BUILD=""
 NOTE_ZH=""
 NOTE_HANT=""
 NOTE_EN=""
+FORCE_CLEAN_LOCAL_DIR=0
 
 usage() {
     cat <<'USAGE'
 Usage:
   scripts/release_mac_testflight.sh [--version 1.15] [--build 254] [--rev <sha>] \
-      [--notes-zh "..."] [--notes-hant "..."] [--notes-en "..."]
+      [--notes-zh "..."] [--notes-hant "..."] [--notes-en "..."] \
+      [--force-clean-local-dir]
 
 Defaults:
   --version / --build read from AssetTimeMachine.xcodeproj/project.pbxproj
   --rev defaults to HEAD
+  --force-clean-local-dir allows replacing an UNPUBLISHED local retry dir (never deletes a dir with release-receipt.json)
 USAGE
 }
 
@@ -37,6 +57,7 @@ while [[ $# -gt 0 ]]; do
         --notes-zh) NOTE_ZH="$2"; shift 2 ;;
         --notes-hant) NOTE_HANT="$2"; shift 2 ;;
         --notes-en) NOTE_EN="$2"; shift 2 ;;
+        --force-clean-local-dir) FORCE_CLEAN_LOCAL_DIR=1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "Unknown arg: $1" >&2; usage >&2; exit 64 ;;
     esac
@@ -72,7 +93,67 @@ fi
 [[ -f "$ASC_KEY_PATH" ]] || { echo "Missing ASC_KEY_PATH: ${ASC_KEY_PATH:-}" >&2; exit 66; }
 
 REL_DIR="$HOME/Library/Application Support/AssetTimeMachineReleases/Mac-TestFlight-${VERSION}-${BUILD}"
-rm -rf "$REL_DIR"
+
+# Guard 1: Never delete an existing published archive or overwrite an existing dir unexpectedly.
+if [[ -e "$REL_DIR" ]]; then
+    if [[ -f "$REL_DIR/release-receipt.json" ]]; then
+        echo "Refusing to overwrite published release archive (release-receipt.json exists): $REL_DIR" >&2
+        echo "Bump CURRENT_PROJECT_VERSION / pass a new --build number." >&2
+        exit 73
+    fi
+    if [[ "$FORCE_CLEAN_LOCAL_DIR" -ne 1 ]]; then
+        echo "Refusing to overwrite existing local release dir: $REL_DIR" >&2
+        echo "Inspect it first, or pass --force-clean-local-dir for an unpublished retry." >&2
+        exit 73
+    fi
+fi
+
+# Guard 2: Verify App Store Connect does NOT already have this build or a started upload BEFORE touching local dirs.
+echo "[0/5] Preflight: checking App Store Connect for existing Mac build $VERSION ($BUILD)"
+MAC_APP_ID="$MAC_APP_ID" BUILD="$BUILD" python3 - <<'PY'
+import base64, json, os, pathlib, sys, time, urllib.parse, urllib.request
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+app_id = os.environ["MAC_APP_ID"]
+number = os.environ["BUILD"]
+
+def make_token():
+    key = serialization.load_pem_private_key(pathlib.Path(os.environ["ASC_KEY_PATH"]).read_bytes(), password=None)
+    now = int(time.time())
+    b64 = lambda b: base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+    head = b64(json.dumps({"alg": "ES256", "kid": os.environ["ASC_KEY_ID"], "typ": "JWT"}, separators=(",", ":")).encode())
+    pay = b64(json.dumps({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600, "aud": "appstoreconnect-v1"}, separators=(",", ":")).encode())
+    sig_der = key.sign(f"{head}.{pay}".encode(), ec.ECDSA(hashes.SHA256()))
+    r, s = utils.decode_dss_signature(sig_der)
+    return f"{head}.{pay}.{b64(r.to_bytes(32, 'big') + s.to_bytes(32, 'big'))}"
+
+def asc_get(resource, **params):
+    url = "https://api.appstoreconnect.apple.com/v1/" + resource.lstrip("/")
+    if params:
+        url += "?" + urllib.parse.urlencode(params)
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + make_token()})
+    with urllib.request.urlopen(req, timeout=45) as resp:
+        return json.loads(resp.read().decode())["data"]
+
+existing_builds = asc_get("builds", **{"filter[app]": app_id, "filter[version]": number, "fields[builds]": "version,processingState"})
+if existing_builds:
+    sys.exit(f"Refusing to publish: Apple already has Mac build {number}: {existing_builds[0]['id']} ({existing_builds[0]['attributes']})")
+
+uploads = asc_get(f"apps/{app_id}/buildUploads", **{"filter[cfBundleVersion]": number, "filter[platform]": "MAC_OS"})
+for upload in uploads:
+    attrs = upload["attributes"]
+    if attrs["state"]["state"] != "AWAITING_UPLOAD" or attrs["uploadedDate"]:
+        sys.exit(f"Refusing to publish: Apple already has an active/completed upload for build {number}: {upload['id']} ({attrs['state']})")
+    assets = asc_get(f"buildUploads/{upload['id']}/buildUploadFiles")
+    if any(item["attributes"]["assetType"] == "ASSET" for item in assets):
+        sys.exit(f"Refusing to publish: Apple already has a main ASSET package for build {number}: {upload['id']}")
+print(f"ASC preflight OK: build {number} is free on App Store Connect.")
+PY
+
+if [[ -e "$REL_DIR" && "$FORCE_CLEAN_LOCAL_DIR" -eq 1 ]]; then
+    rm -rf "$REL_DIR"
+fi
 mkdir -p "$REL_DIR/source" "$REL_DIR/export" "$REL_DIR/upload"
 printf '%s\n' "$REV" > "$REL_DIR/source-revision.txt"
 
@@ -142,12 +223,12 @@ xcodebuild -exportArchive \
     -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
     > "$REL_DIR/export.log" 2>&1 || { tail -n 120 "$REL_DIR/export.log"; exit 1; }
 
-echo "[4/5] Uploading (serialized with publisher.lock) & verifying MD5/size + TestFlight distribution"
+echo "[4/5] Uploading & verifying MD5/size + TestFlight distribution"
 VERSION="$VERSION" BUILD="$BUILD" REV="$REV" REL_DIR="$REL_DIR" \
-MAC_APP_ID="$MAC_APP_ID" IOS_APP_ID="$IOS_APP_ID" \
+MAC_APP_ID="$MAC_APP_ID" \
 NOTE_ZH="$NOTE_ZH" NOTE_HANT="$NOTE_HANT" NOTE_EN="$NOTE_EN" \
 python3 - <<'PY'
-import base64, datetime, fcntl, hashlib, json, os, pathlib, shutil, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import base64, datetime, hashlib, json, os, pathlib, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
@@ -155,7 +236,6 @@ rel = pathlib.Path(os.environ["REL_DIR"])
 version = os.environ["VERSION"]
 number = os.environ["BUILD"]
 app_id = os.environ["MAC_APP_ID"]
-ios_app_id = os.environ["IOS_APP_ID"]
 notes = {
     "zh-Hans": os.environ["NOTE_ZH"],
     "zh-Hant": os.environ["NOTE_HANT"],
@@ -195,72 +275,61 @@ def asc_req(method, resource, params=None, body=None):
 def asc_get(resource, **params):
     return asc_req("GET", resource, params=params)["data"]
 
-lock_dir = pathlib.Path.home() / "Library/Caches/AssetTimeMachineRelease"
-lock_dir.mkdir(parents=True, exist_ok=True)
-with (lock_dir / "publisher.lock").open("a+") as lock:
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    uploads = asc_get(f"apps/{app_id}/buildUploads", **{"filter[cfBundleVersion]": number, "filter[platform]": "MAC_OS"})
-    for upload in uploads:
-        attrs = upload["attributes"]
-        assert attrs["state"]["state"] == "AWAITING_UPLOAD" and not attrs["uploadedDate"], "An upload already started"
-        assets = asc_get(f"buildUploads/{upload['id']}/buildUploadFiles")
-        assert not any(item["attributes"]["assetType"] == "ASSET" for item in assets), "Apple already has a main package"
-
-    tmp = rel / "upload-tmp"
-    capture = rel / "uploaded-assets"
-    tmp.mkdir(exist_ok=True)
-    capture.mkdir(exist_ok=True)
-    sys_tmp = pathlib.Path(os.environ.get("TMPDIR", "/tmp")).resolve()
-    env = {**os.environ, "TMPDIR": str(tmp) + "/"}
-    started_at = time.time()
-    finished = threading.Event()
-    def retain():
-        seen = set()
-        while True:
-            cands = list(tmp.rglob("*.pkg")) + list(sys_tmp.glob("XcodeDistPipeline.*/Packages/AssetTimeMachine.pkg"))
-            for bundle in sys_tmp.glob("*AssetTimeMachine*.itmsp"):
-                cands.extend(bundle.rglob("*.pkg"))
-            for item in cands:
-                try:
-                    if not item.is_file():
-                        continue
-                    st = item.stat()
-                    if st.st_mtime < started_at - 2:
-                        continue
-                    ident = (st.st_dev, st.st_ino)
-                    if ident in seen:
-                        continue
-                    dst = capture / f"{len(seen):02d}-{item.name}"
-                    try:
-                        os.link(item, dst)
-                    except OSError:
-                        shutil.copy2(item, dst)
-                    seen.add(ident)
-                except OSError:
+tmp = rel / "upload-tmp"
+capture = rel / "uploaded-assets"
+tmp.mkdir(exist_ok=True)
+capture.mkdir(exist_ok=True)
+sys_tmp = pathlib.Path(os.environ.get("TMPDIR", "/tmp")).resolve()
+env = {**os.environ, "TMPDIR": str(tmp) + "/"}
+started_at = time.time()
+finished = threading.Event()
+def retain():
+    seen = set()
+    while True:
+        cands = list(tmp.rglob("*.pkg")) + list(sys_tmp.glob("XcodeDistPipeline.*/Packages/AssetTimeMachine.pkg"))
+        for bundle in sys_tmp.glob("*AssetTimeMachine*.itmsp"):
+            cands.extend(bundle.rglob("*.pkg"))
+        for item in cands:
+            try:
+                if not item.is_file():
                     continue
-            if finished.wait(0.15):
-                return
-    t = threading.Thread(target=retain, daemon=True)
-    t.start()
-    try:
-        cmd = [
-            "xcodebuild", "-exportArchive",
-            "-archivePath", str(rel / "AssetTimeMachine.xcarchive"),
-            "-exportPath", str(rel / "upload"),
-            "-exportOptionsPlist", str(rel / "UploadOptions.plist"),
-            "-allowProvisioningUpdates",
-            "-authenticationKeyPath", os.environ["ASC_KEY_PATH"],
-            "-authenticationKeyID", os.environ["ASC_KEY_ID"],
-            "-authenticationKeyIssuerID", os.environ["ASC_ISSUER_ID"],
-        ]
-        with (rel / "upload.log").open("w") as log:
-            res = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
-    finally:
-        finished.set()
-        t.join()
-    if res.returncode != 0:
-        print((rel / "upload.log").read_text()[-2000:], flush=True)
-        sys.exit(res.returncode)
+                st = item.stat()
+                if st.st_mtime < started_at - 2:
+                    continue
+                ident = (st.st_dev, st.st_ino)
+                if ident in seen:
+                    continue
+                dst = capture / f"{len(seen):02d}-{item.name}"
+                try:
+                    os.link(item, dst)
+                except OSError:
+                    shutil.copy2(item, dst)
+                seen.add(ident)
+            except OSError:
+                continue
+        if finished.wait(0.15):
+            return
+t = threading.Thread(target=retain, daemon=True)
+t.start()
+try:
+    cmd = [
+        "xcodebuild", "-exportArchive",
+        "-archivePath", str(rel / "AssetTimeMachine.xcarchive"),
+        "-exportPath", str(rel / "upload"),
+        "-exportOptionsPlist", str(rel / "UploadOptions.plist"),
+        "-allowProvisioningUpdates",
+        "-authenticationKeyPath", os.environ["ASC_KEY_PATH"],
+        "-authenticationKeyID", os.environ["ASC_KEY_ID"],
+        "-authenticationKeyIssuerID", os.environ["ASC_ISSUER_ID"],
+    ]
+    with (rel / "upload.log").open("w") as log:
+        res = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
+finally:
+    finished.set()
+    t.join()
+if res.returncode != 0:
+    print((rel / "upload.log").read_text()[-2000:], flush=True)
+    sys.exit(res.returncode)
 
 query = {"filter[cfBundleShortVersionString]": version, "filter[cfBundleVersion]": number, "filter[platform]": "MAC_OS"}
 for poll in range(1, 31):
