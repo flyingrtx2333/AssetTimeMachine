@@ -98,12 +98,12 @@ nonisolated enum SyncMergeService {
                                    monthlyExpenseEstimate: payload.monthlyExpenseEstimate), changedSnapshotIDs: changed)
     }
 
-    static func mergeMonthlyExpense(
-        local: ExportPayload.MonthlyExpenseEstimatePayload?,
-        remote: ExportPayload.MonthlyExpenseEstimatePayload?,
-        baseline: ExportPayload.MonthlyExpenseEstimatePayload? = nil
-    ) -> ExportPayload.MonthlyExpenseEstimatePayload? {
-        SyncedPreferencesMerge.mergeMonthlyExpense(local: local, remote: remote, baseline: baseline)
+    static func mergeSyncedPreferences(
+        local: SyncedPreferences,
+        remote: SyncedPreferences,
+        baseline: SyncedPreferences? = nil
+    ) -> SyncedPreferences {
+        SyncedPreferencesMerge.merge(local: local, remote: remote, baseline: baseline)
     }
 
     static func mergedPayload(local: ExportPayload, remote: ExportPayload, baseline: ExportPayload? = nil) -> ExportPayload {
@@ -117,10 +117,10 @@ nonisolated enum SyncMergeService {
         let categories = mergeCategories(local: localNormalized.categories, remote: remoteNormalized.categories, baseline: baseline?.categories)
         let items = mergeByUpdatedAt(local: localNormalized.items, remote: remoteNormalized.items, baseline: baseline?.items, id: \.id, updatedAt: \.updatedAt)
         let snapshots = mergeSnapshots(local: localNormalized.snapshots, remote: remoteNormalized.snapshots, baseline: baseline?.snapshots)
-        let monthlyExpense = mergeMonthlyExpense(
-            local: localNormalized.monthlyExpenseEstimate,
-            remote: remoteNormalized.monthlyExpenseEstimate,
-            baseline: baseline?.monthlyExpenseEstimate
+        let mergedPrefs = mergeSyncedPreferences(
+            local: localNormalized.syncedPreferences,
+            remote: remoteNormalized.syncedPreferences,
+            baseline: baseline?.syncedPreferences
         )
 
         return normalized(payloadApplyingDeletions(ExportPayload(
@@ -129,7 +129,7 @@ nonisolated enum SyncMergeService {
             items: items,
             snapshots: snapshots,
             deletions: deletions,
-            monthlyExpenseEstimate: monthlyExpense
+            monthlyExpenseEstimate: mergedPrefs.monthlyExpenseEstimate
         )))
     }
 
@@ -316,16 +316,16 @@ nonisolated enum SyncMergeService {
         }
         try checkDeletedEdits(deleting: local, other: remote)
         try checkDeletedEdits(deleting: remote, other: local)
-        let monthlyExpense = mergeMonthlyExpense(
-            local: local.monthlyExpenseEstimate,
-            remote: remote.monthlyExpenseEstimate,
-            baseline: baseline.monthlyExpenseEstimate
+        let mergedPrefs = mergeSyncedPreferences(
+            local: local.syncedPreferences,
+            remote: remote.syncedPreferences,
+            baseline: baseline.syncedPreferences
         )
         let payload = payloadApplyingDeletions(ExportPayload(
             exportedAt: max(local.exportedAt, remote.exportedAt), categories: categories,
             items: items, snapshots: snapshots,
             deletions: mergeDeletions(local: local.deletionRecords, remote: remote.deletionRecords),
-            monthlyExpenseEstimate: monthlyExpense))
+            monthlyExpenseEstimate: mergedPrefs.monthlyExpenseEstimate))
         return normalized(rebasedInheritance(in: payload, provenBy: [local, remote, baseline]).payload)
     }
 

@@ -84,5 +84,15 @@ final class ATMSyncTests: XCTestCase {
             SyncedPreferencesMerge.mergeMonthlyExpense(local: localNewer, remote: nil, baseline: nil),
             localNewer
         )
+        // Top-level SyncedPreferences merge & JSON round-trip
+        let merged = SyncedPreferencesMerge.merge(
+            local: SyncedPreferences(monthlyExpenseEstimate: localSame),
+            remote: SyncedPreferences(monthlyExpenseEstimate: remoteNew),
+            baseline: SyncedPreferences(monthlyExpenseEstimate: base)
+        )
+        XCTAssertEqual(merged.monthlyExpenseEstimate, remoteNew)
+        let encoded = try? JSONEncoder().encode(merged)
+        let decoded = encoded.flatMap { try? JSONDecoder().decode(SyncedPreferences.self, from: $0) }
+        XCTAssertEqual(decoded, merged)
     }
 }

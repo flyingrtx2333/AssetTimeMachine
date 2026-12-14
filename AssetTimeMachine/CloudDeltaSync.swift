@@ -1,3 +1,4 @@
+import ATMSync
 import Foundation
 import SwiftData
 
@@ -128,22 +129,21 @@ nonisolated enum CloudDocumentCodec {
     }
     static func json<T: Encodable>(_ value: T) throws -> CloudJSON { try decode(CloudJSON.self, from: encode(value)) }
 
-    static func headerDocument(for estimate: ExportPayload.MonthlyExpenseEstimatePayload?) throws -> CloudJSON {
-        guard let estimate else { return .object([:]) }
-        return .object(["monthlyExpenseEstimate": try json(estimate)])
+    static func headerDocument(for preferences: SyncedPreferences) throws -> CloudJSON {
+        guard !preferences.isEmpty else { return .object([:]) }
+        return try json(preferences)
     }
 
-    static func monthlyExpenseEstimate(from header: CloudJSON) throws -> ExportPayload.MonthlyExpenseEstimatePayload? {
-        guard case .object(let fields) = header,
-              let value = fields["monthlyExpenseEstimate"], value != .null else {
-            return nil
+    static func syncedPreferences(from header: CloudJSON) throws -> SyncedPreferences {
+        guard case .object(let fields) = header, !fields.isEmpty else {
+            return SyncedPreferences()
         }
-        return try decode(ExportPayload.MonthlyExpenseEstimatePayload.self, from: encode(value))
+        return try decode(SyncedPreferences.self, from: encode(header))
     }
 
     static func partition(_ payload: ExportPayload) throws -> [CloudDocumentKey: CloudJSON] {
         var result: [CloudDocumentKey: CloudJSON] = [
-            .init(kind: "header", id: "root"): try headerDocument(for: payload.monthlyExpenseEstimate)
+            .init(kind: "header", id: "root"): try headerDocument(for: payload.syncedPreferences)
         ]
         for value in payload.categories { result[.init(kind: "category", id: value.id.uuidString)] = try json(value) }
         for value in payload.items { result[.init(kind: "item", id: value.id.uuidString)] = try json(value) }
@@ -160,13 +160,13 @@ nonisolated enum CloudDocumentCodec {
                 .sorted { $0.key.id < $1.key.id }.map { try decode(type, from: encode($0.value)) }
         }
         let header = documents[.init(kind: "header", id: "root")] ?? .object([:])
-        let monthlyExpenseEstimate = try monthlyExpenseEstimate(from: header)
+        let preferences = try syncedPreferences(from: header)
         return try .init(exportedAt: Date(timeIntervalSince1970: 0),
                          categories: records("category", ExportPayload.CategoryPayload.self),
                          items: records("item", ExportPayload.ItemPayload.self),
                          snapshots: records("snapshot", ExportPayload.SnapshotPayload.self),
                          deletions: records("deletion", ExportPayload.DeletionPayload.self),
-                         monthlyExpenseEstimate: monthlyExpenseEstimate)
+                         monthlyExpenseEstimate: preferences.monthlyExpenseEstimate)
     }
 
     static func userContent(_ value: CloudJSON, key: CloudDocumentKey,

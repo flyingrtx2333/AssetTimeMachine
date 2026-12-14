@@ -629,7 +629,7 @@ final class AssetTimeMachineCloudStore: ObservableObject {
         let local = descendantIDs.isSubset(of: incomingIDs) ? incomingLocal : try ImportExportService.exportDays(ids, from: metadata)
         var desired = try CloudDocumentCodec.partition(local)
         let localCatalog = desired.filter { ["category", "item"].contains($0.key.kind) }
-        var mergedMonthlyExpense: ExportPayload.MonthlyExpenseEstimatePayload?
+        var mergedPreferences: SyncedPreferences?
         for document in documents {
             let base = try CloudReplicaCache.value(CloudReplicaCache.document(scope: scope, key: document.key, in: metadata))
             let here = desired[document.key] ?? .null
@@ -647,15 +647,16 @@ final class AssetTimeMachineCloudStore: ObservableObject {
                 }
                 desired[document.key] = document.value
             } else {
-                let baseEstimate = try CloudDocumentCodec.monthlyExpenseEstimate(from: base)
-                let localEstimate = MonthlyExpenseSyncStore.currentPayload()
-                let remoteEstimate = try CloudDocumentCodec.monthlyExpenseEstimate(from: document.value)
-                mergedMonthlyExpense = SyncMergeService.mergeMonthlyExpense(
-                    local: localEstimate,
-                    remote: remoteEstimate,
-                    baseline: baseEstimate
+                let basePrefs = try CloudDocumentCodec.syncedPreferences(from: base)
+                let localPrefs = MonthlyExpenseSyncStore.currentPreferences()
+                let remotePrefs = try CloudDocumentCodec.syncedPreferences(from: document.value)
+                let merged = SyncMergeService.mergeSyncedPreferences(
+                    local: localPrefs,
+                    remote: remotePrefs,
+                    baseline: basePrefs
                 )
-                desired[document.key] = try CloudDocumentCodec.headerDocument(for: mergedMonthlyExpense)
+                mergedPreferences = merged
+                desired[document.key] = try CloudDocumentCodec.headerDocument(for: merged)
             }
         }
         let incomingPayload = try CloudDocumentCodec.payload(desired)
@@ -689,8 +690,8 @@ final class AssetTimeMachineCloudStore: ObservableObject {
             try CloudReplicaCache.update(documents, scope: scope, in: context)
             state.cursor = cursor
             try context.save()
-            if let mergedMonthlyExpense {
-                MonthlyExpenseSyncStore.applySyncedPayload(mergedMonthlyExpense)
+            if let mergedPreferences {
+                MonthlyExpenseSyncStore.applySyncedPreferences(mergedPreferences)
             }
             localDataRevision &+= 1
         } catch { context.rollback(); throw error }
@@ -809,7 +810,7 @@ final class AssetTimeMachineCloudStore: ObservableObject {
               !ModelContextMutationBarrier.shared.hasBlockingEditorDraft,
               ModelStoreRevisionClock.shared.currentRevision() == revisionBeforeExport else { throw CloudDeltaControl.deferred }
         let headerKey = CloudDocumentKey(kind: "header", id: "root")
-        let localHeaderValue = try CloudDocumentCodec.headerDocument(for: MonthlyExpenseSyncStore.currentPayload())
+        let localHeaderValue = try CloudDocumentCodec.headerDocument(for: MonthlyExpenseSyncStore.currentPreferences())
         let headerMetadata = ModelContext(context.container)
         let priorHeaderRow = try CloudReplicaCache.document(scope: scope, key: headerKey, in: headerMetadata)
         let priorHeaderRaw = try CloudReplicaCache.value(priorHeaderRow)
