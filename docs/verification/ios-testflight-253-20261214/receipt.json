@@ -1,0 +1,44 @@
+{
+  "platform": "iOS",
+  "appId": "6764277773",
+  "bundleId": "com.flyingrtx.AssetTimeMachine",
+  "marketingVersion": "1.15",
+  "buildNumber": "253",
+  "buildId": "9850e7ea-4c17-4b39-a4dd-72d87ba1a6fd",
+  "deliveryUuid": "9850e7ea-4c17-4b39-a4dd-72d87ba1a6fd",
+  "sourceRevision": null,
+  "artifactMatch": {
+    "build": "253",
+    "version": "1.15",
+    "bundleID": "com.flyingrtx.AssetTimeMachine",
+    "sourceRevisionProvidedByClient": "dbd55e02e70d7c829c0edb36e60bc3e048ad6462",
+    "buildUploadID": "9850e7ea-4c17-4b39-a4dd-72d87ba1a6fd",
+    "serverAssetID": "cf89de29-73a3-418e-a417-bd28d8cbdb12",
+    "localIPABytes": 17419804,
+    "serverIPABytes": 17419804,
+    "localMD5": "43cae6ceea4523b74af48852f6a2ae30",
+    "serverMD5": "43cae6ceea4523b74af48852f6a2ae30",
+    "localSHA256": "70f20633a6dd582ef4f349e91e3a45129e50c4f048a98454e9ec6f823c77a6aa",
+    "serverArtifactMatched": true,
+    "serverDeliveryComplete": true,
+    "checkedAt": "2026-12-14T11:50:03.646720+00:00"
+  },
+  "betaGroup": {
+    "id": "d22a703d-595c-448c-b297-2c7661cfabe9",
+    "name": "flyingrtx",
+    "isInternalGroup": true,
+    "hasAccessToAllBuilds": true,
+    "testerCount": 1
+  },
+  "buildBetaDetail": {
+    "autoNotifyEnabled": true,
+    "internalBuildState": "IN_BETA_TESTING",
+    "externalBuildState": "READY_FOR_BETA_SUBMISSION"
+  },
+  "localesUpdated": [
+    "en-US",
+    "zh-Hans",
+    "zh-Hant"
+  ],
+  "durableArchive": "/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/TestFlight-1.15-253"
+}
