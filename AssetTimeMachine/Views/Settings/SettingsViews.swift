@@ -249,7 +249,7 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
             }
             .navigationDestination(isPresented: $showsMonthlyExpenseEstimator) {
-                MonthlyExpenseEstimatorView()
+                MonthlyExpenseEstimatorView(cloudStore: cloudStore)
             }
             .navigationDestination(isPresented: $showsLocalRecordsTransfer) {
                 LocalRecordsTransferView(cloudStore: cloudStore)

@@ -10,9 +10,22 @@ nonisolated struct ExportPayload: Codable, Sendable {
     let items: [ItemPayload]
     let snapshots: [SnapshotPayload]
     let deletions: [DeletionPayload]?
+    var monthlyExpenseEstimate: MonthlyExpenseEstimatePayload? = nil
 
     var deletionRecords: [DeletionPayload] {
         deletions ?? []
+    }
+
+    nonisolated struct MonthlyExpenseLinePayload: Codable, Sendable, Equatable {
+        let id: UUID
+        let name: String
+        let amountText: String
+        let frequency: String
+    }
+
+    nonisolated struct MonthlyExpenseEstimatePayload: Codable, Sendable, Equatable {
+        var items: [MonthlyExpenseLinePayload]
+        var updatedAt: Date? = nil
     }
 
     nonisolated struct CategoryPayload: Codable, Sendable {
@@ -77,6 +90,109 @@ nonisolated struct ExportPayload: Codable, Sendable {
         let deletedAt: Date
         var snapshotDate: Date? = nil
         var itemID: UUID? = nil
+    }
+}
+
+nonisolated enum MonthlyExpenseSyncStore {
+    static let estimateKey = "settings.monthlyExpenseEstimate.v1"
+    static let updatedAtKey = "settings.monthlyExpenseEstimate.updatedAt.v1"
+    static let dashboardMonthlyExpenseKey = "dashboard.monthlyExpense"
+
+    static var storageDefaults: UserDefaults {
+        let args = ProcessInfo.processInfo.arguments
+        #if os(macOS)
+        let preview = args.contains("-macPerfStorePath")
+        #elseif DEBUG && targetEnvironment(macCatalyst)
+        let preview = args.contains("-macPreview")
+        #elseif DEBUG && targetEnvironment(simulator)
+        let preview = args.contains("-cloudDeltaProbe")
+        #else
+        let preview = false
+        #endif
+        return preview ? previewDefaults : .standard
+    }
+
+    private static let previewDefaults = UserDefaults(suiteName: "com.flyingrtx.AssetTimeMachine.expense-preview.\(UUID().uuidString)")!
+
+    private struct StoredEstimate: Codable {
+        var items: [ExportPayload.MonthlyExpenseLinePayload]
+        private enum CodingKeys: String, CodingKey { case items, monthlyItems, annualItems }
+        init(items: [ExportPayload.MonthlyExpenseLinePayload]) { self.items = items }
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            if let decoded = try container.decodeIfPresent([ExportPayload.MonthlyExpenseLinePayload].self, forKey: .items) {
+                items = decoded
+                return
+            }
+            let monthly = (try container.decodeIfPresent([ExportPayload.MonthlyExpenseLinePayload].self, forKey: .monthlyItems) ?? [])
+                .map { ExportPayload.MonthlyExpenseLinePayload(id: $0.id, name: $0.name, amountText: $0.amountText, frequency: "monthly") }
+            let annual = (try container.decodeIfPresent([ExportPayload.MonthlyExpenseLinePayload].self, forKey: .annualItems) ?? [])
+                .map { ExportPayload.MonthlyExpenseLinePayload(id: $0.id, name: $0.name, amountText: $0.amountText, frequency: "annual") }
+            items = monthly + annual
+        }
+        func encode(to encoder: Encoder) throws {
+            var container = encoder.container(keyedBy: CodingKeys.self)
+            try container.encode(items, forKey: .items)
+        }
+    }
+
+    static func currentPayload(from defaults: UserDefaults = storageDefaults) -> ExportPayload.MonthlyExpenseEstimatePayload? {
+        guard let raw = defaults.string(forKey: estimateKey),
+              let data = raw.data(using: .utf8), !data.isEmpty,
+              let stored = try? JSONDecoder().decode(StoredEstimate.self, from: data) else {
+            return nil
+        }
+        let timestamp = defaults.object(forKey: updatedAtKey) as? Double
+        return ExportPayload.MonthlyExpenseEstimatePayload(
+            items: stored.items,
+            updatedAt: timestamp.map(Date.init(timeIntervalSince1970:))
+        )
+    }
+
+    static func recordLocalModification(at date: Date = .now, in defaults: UserDefaults = storageDefaults) {
+        defaults.set(date.timeIntervalSince1970, forKey: updatedAtKey)
+    }
+
+    static func applySyncedPayload(
+        _ payload: ExportPayload.MonthlyExpenseEstimatePayload?,
+        in defaults: UserDefaults = storageDefaults
+    ) {
+        guard let payload,
+              let data = try? JSONEncoder().encode(StoredEstimate(items: payload.items)),
+              let encoded = String(data: data, encoding: .utf8) else {
+            return
+        }
+        if defaults.string(forKey: estimateKey) != encoded {
+            defaults.set(encoded, forKey: estimateKey)
+        }
+        if let updatedAt = payload.updatedAt {
+            defaults.set(updatedAt.timeIntervalSince1970, forKey: updatedAtKey)
+        }
+        let average = monthlyAverage(of: payload.items)
+        let current = defaults.object(forKey: dashboardMonthlyExpenseKey) as? Double ?? 3000
+        if abs(current - average) > 0.005 {
+            defaults.set(average, forKey: dashboardMonthlyExpenseKey)
+        }
+    }
+
+    static func monthlyAverage(of items: [ExportPayload.MonthlyExpenseLinePayload]) -> Double {
+        items.reduce(0) { sum, line in
+            let amount = parsedAmount(line.amountText)
+            return sum + (line.frequency == "annual" ? amount / 12 : amount)
+        }
+    }
+
+    private static func parsedAmount(_ raw: String) -> Double {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return 0 }
+        let formatter = NumberFormatter()
+        formatter.locale = .current
+        formatter.numberStyle = .decimal
+        formatter.generatesDecimalNumbers = true
+        let localized = formatter.number(from: trimmed)?.doubleValue
+        let fallback = Double(trimmed.replacingOccurrences(of: "，", with: ",").replacingOccurrences(of: ",", with: ""))
+        guard let value = localized ?? fallback, value.isFinite else { return 0 }
+        return max(value, 0)
     }
 }
 
@@ -249,7 +365,8 @@ private actor CloudExportProjectionStore {
                 categories: categoryPayloads,
                 items: itemPayloads,
                 snapshots: snapshotPayloads,
-                deletions: deletionPayloads
+                deletions: deletionPayloads,
+                monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()
             )
         }
 
@@ -429,7 +546,8 @@ enum ImportExportService {
                     deletedAt: tombstone.deletedAt,
                         snapshotDate: tombstone.snapshotDate, itemID: tombstone.itemID
                 )
-            }
+            },
+            monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()
         )
     }
 
@@ -448,7 +566,8 @@ enum ImportExportService {
             let payload = cachedExport.payload
             return VersionedExportPayload(payload: ExportPayload(exportedAt: .now,
                 categories: payload.categories, items: payload.items,
-                snapshots: payload.snapshots, deletions: payload.deletions),
+                snapshots: payload.snapshots, deletions: payload.deletions,
+                monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()),
                 storeRevision: cachedExport.storeRevision)
         }
 
@@ -527,7 +646,8 @@ enum ImportExportService {
             return .init(entityID: tombstone.entityID, entityKind: kind.rawValue, deletedAt: tombstone.deletedAt,
                          snapshotDate: tombstone.snapshotDate, itemID: tombstone.itemID)
         }
-        return .init(exportedAt: .now, categories: categories, items: items, snapshots: snapshots, deletions: deletions)
+        return .init(exportedAt: .now, categories: categories, items: items, snapshots: snapshots,
+                     deletions: deletions, monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload())
     }
 
     @MainActor
@@ -1126,6 +1246,9 @@ enum ImportExportService {
             if context.hasChanges && saveChanges {
                 try context.save()
             }
+            if saveChanges, let monthlyExpenseEstimate = payload.monthlyExpenseEstimate {
+                MonthlyExpenseSyncStore.applySyncedPayload(monthlyExpenseEstimate)
+            }
         } catch {
             context.rollback()
             throw error
@@ -1312,7 +1435,32 @@ nonisolated enum SyncMergeService {
                 marketAnchorsUpdatedAt: snapshot.marketAnchorsUpdatedAt, entries: entries[index])
         }
         return .init(payload: .init(exportedAt: payload.exportedAt, categories: payload.categories, items: payload.items,
-                                   snapshots: snapshots, deletions: payload.deletions), changedSnapshotIDs: changed)
+                                   snapshots: snapshots, deletions: payload.deletions,
+                                   monthlyExpenseEstimate: payload.monthlyExpenseEstimate), changedSnapshotIDs: changed)
+    }
+
+    static func mergeMonthlyExpense(
+        local: ExportPayload.MonthlyExpenseEstimatePayload?,
+        remote: ExportPayload.MonthlyExpenseEstimatePayload?,
+        baseline: ExportPayload.MonthlyExpenseEstimatePayload? = nil
+    ) -> ExportPayload.MonthlyExpenseEstimatePayload? {
+        if local == remote { return local }
+        guard let local else { return remote }
+        guard let remote else { return local }
+        if let baseline {
+            if local.items == baseline.items { return remote }
+            if remote.items == baseline.items { return local }
+        }
+        switch (local.updatedAt, remote.updatedAt) {
+        case let (l?, r?):
+            return l > r ? local : remote
+        case (_?, nil):
+            return local
+        case (nil, _?):
+            return remote
+        case (nil, nil):
+            return remote
+        }
     }
 
     static func mergedPayload(local: ExportPayload, remote: ExportPayload, baseline: ExportPayload? = nil) -> ExportPayload {
@@ -1326,13 +1474,19 @@ nonisolated enum SyncMergeService {
         let categories = mergeCategories(local: localNormalized.categories, remote: remoteNormalized.categories, baseline: baseline?.categories)
         let items = mergeByUpdatedAt(local: localNormalized.items, remote: remoteNormalized.items, baseline: baseline?.items, id: \.id, updatedAt: \.updatedAt)
         let snapshots = mergeSnapshots(local: localNormalized.snapshots, remote: remoteNormalized.snapshots, baseline: baseline?.snapshots)
+        let monthlyExpense = mergeMonthlyExpense(
+            local: localNormalized.monthlyExpenseEstimate,
+            remote: remoteNormalized.monthlyExpenseEstimate,
+            baseline: baseline?.monthlyExpenseEstimate
+        )
 
         return normalized(payloadApplyingDeletions(ExportPayload(
             exportedAt: max(local.exportedAt, remote.exportedAt, Date()),
             categories: categories,
             items: items,
             snapshots: snapshots,
-            deletions: deletions
+            deletions: deletions,
+            monthlyExpenseEstimate: monthlyExpense
         )))
     }
 
@@ -1519,10 +1673,16 @@ nonisolated enum SyncMergeService {
         }
         try checkDeletedEdits(deleting: local, other: remote)
         try checkDeletedEdits(deleting: remote, other: local)
+        let monthlyExpense = mergeMonthlyExpense(
+            local: local.monthlyExpenseEstimate,
+            remote: remote.monthlyExpenseEstimate,
+            baseline: baseline.monthlyExpenseEstimate
+        )
         let payload = payloadApplyingDeletions(ExportPayload(
             exportedAt: max(local.exportedAt, remote.exportedAt), categories: categories,
             items: items, snapshots: snapshots,
-            deletions: mergeDeletions(local: local.deletionRecords, remote: remote.deletionRecords)))
+            deletions: mergeDeletions(local: local.deletionRecords, remote: remote.deletionRecords),
+            monthlyExpenseEstimate: monthlyExpense))
         return normalized(rebasedInheritance(in: payload, provenBy: [local, remote, baseline]).payload)
     }
 
@@ -1904,7 +2064,8 @@ nonisolated enum SyncMergeService {
             categories: payload.categories,
             items: payload.items,
             snapshots: payload.snapshots,
-            deletions: payload.deletionRecords
+            deletions: payload.deletionRecords,
+            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
         )
         return try encoder.encode(normalized(contentPayload))
     }
@@ -1937,11 +2098,16 @@ nonisolated enum SyncMergeService {
             }
             return snapshot
         }
+        if var estimate = object["monthlyExpenseEstimate"] as? [String: Any] {
+            estimate.removeValue(forKey: "updatedAt")
+            object["monthlyExpenseEstimate"] = estimate
+        }
         return try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
     }
 
     static func looksLikeSeedOnly(_ payload: ExportPayload) -> Bool {
-        guard payload.snapshots.isEmpty, payload.deletionRecords.isEmpty else { return false }
+        guard payload.snapshots.isEmpty, payload.deletionRecords.isEmpty,
+              payload.monthlyExpenseEstimate == nil else { return false }
         let categoryGroups = Set(payload.categories.map(\.group))
         guard categoryGroups.isSubset(of: [AssetGroup.financial.rawValue, AssetGroup.physical.rawValue, AssetGroup.liability.rawValue]) else {
             return false
@@ -2013,7 +2179,8 @@ nonisolated enum SyncMergeService {
             categories: categories,
             items: items,
             snapshots: snapshots,
-            deletions: deletions
+            deletions: deletions,
+            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
         )
     }
 
@@ -2180,7 +2347,8 @@ nonisolated enum SyncMergeService {
                     return $0.entityID.uuidString < $1.entityID.uuidString
                 }
                 return $0.entityKind < $1.entityKind
-            }
+            },
+            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
         )
     }
 
