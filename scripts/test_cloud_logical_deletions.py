@@ -1,28 +1,8 @@
 """Actual shared merge: deleted canonical IDs must not revive offline aliases."""
-from pathlib import Path
-import subprocess
-import tempfile
+from cloud_regression import run_cloud_regression
 
 
 def test_cloud_logical_deletions():
-    root = Path(__file__).resolve().parents[1]
-    ie_source = (root / "AssetTimeMachine/ImportExport.swift").read_text()
-    merge_source = (root / "AssetTimeMachine/SyncMergeService.swift").read_text()
-    atm_prefs = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferences.swift").read_text().replace("import Foundation", "")
-    atm_merge = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferencesMerge.swift").read_text().replace("import Foundation", "")
-    payload = (
-        "public enum ATMSync {\n" + atm_prefs + "\n}\n"
-        + "public typealias MonthlyExpenseLinePayload = ATMSync.MonthlyExpenseLinePayload\n"
-        + "public typealias MonthlyExpenseEstimatePayload = ATMSync.MonthlyExpenseEstimatePayload\n"
-        + "public typealias SyncedPreferences = ATMSync.SyncedPreferences\n"
-        + atm_merge + "\n"
-        + ie_source[ie_source.index("nonisolated struct ExportPayload:"):ie_source.index("nonisolated struct VersionedExportPayload:")]
-    )
-    merge = merge_source[merge_source.index("nonisolated enum SyncMergeService {"):]
-    support = """import Foundation
-    enum AssetGroup: String { case financial, physical, liability }
-    enum SyncDeletedEntityKind: String { case category, item, snapshot, entry }
-    """
     scenarios = r"""
     let dayA = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
     let dayB = UUID(uuidString: "00000000-0000-0000-0000-000000000002")!
@@ -117,12 +97,7 @@ def test_cloud_logical_deletions():
         remote: canonicalEntry, baseline: oldEntryB)
     print("PASS: 5 logical deletion regression checks")
     """
-    with tempfile.TemporaryDirectory(prefix="atm-logical-deletions-") as folder:
-        main = Path(folder) / "main.swift"
-        executable = Path(folder) / "probe"
-        main.write_text(support + payload + merge + scenarios)
-        subprocess.run(["swiftc", str(main), "-o", str(executable)], check=True, cwd=root)
-        subprocess.run([str(executable)], check=True)
+    run_cloud_regression(scenarios)
 
 
 if __name__ == "__main__":

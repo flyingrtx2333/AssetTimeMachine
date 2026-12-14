@@ -95,7 +95,7 @@ nonisolated enum SyncMergeService {
         }
         return .init(payload: .init(exportedAt: payload.exportedAt, categories: payload.categories, items: payload.items,
                                    snapshots: snapshots, deletions: payload.deletions,
-                                   monthlyExpenseEstimate: payload.monthlyExpenseEstimate), changedSnapshotIDs: changed)
+                                   syncedPreferences: payload.syncedPreferences), changedSnapshotIDs: changed)
     }
 
     static func mergeSyncedPreferences(
@@ -129,7 +129,7 @@ nonisolated enum SyncMergeService {
             items: items,
             snapshots: snapshots,
             deletions: deletions,
-            monthlyExpenseEstimate: mergedPrefs.monthlyExpenseEstimate
+            syncedPreferences: mergedPrefs
         )))
     }
 
@@ -213,7 +213,8 @@ nonisolated enum SyncMergeService {
         return .init(exportedAt: .now,
             categories: common(local.categories, remote.categories, id: \.id),
             items: common(local.items, remote.items, id: \.id),
-            snapshots: snapshots, deletions: deletions)
+            snapshots: snapshots, deletions: deletions,
+            syncedPreferences: local.syncedPreferences == remote.syncedPreferences ? local.syncedPreferences : .init())
     }
 
     static func reviewedPayload(local: ExportPayload, remote: ExportPayload, baseline: ExportPayload,
@@ -325,7 +326,7 @@ nonisolated enum SyncMergeService {
             exportedAt: max(local.exportedAt, remote.exportedAt), categories: categories,
             items: items, snapshots: snapshots,
             deletions: mergeDeletions(local: local.deletionRecords, remote: remote.deletionRecords),
-            monthlyExpenseEstimate: mergedPrefs.monthlyExpenseEstimate))
+            syncedPreferences: mergedPrefs))
         return normalized(rebasedInheritance(in: payload, provenBy: [local, remote, baseline]).payload)
     }
 
@@ -602,7 +603,7 @@ nonisolated enum SyncMergeService {
             return value
         }
         return .init(exportedAt: payload.exportedAt, categories: payload.categories, items: payload.items,
-                     snapshots: payload.snapshots, deletions: deletions)
+                     snapshots: payload.snapshots, deletions: deletions, syncedPreferences: payload.syncedPreferences)
     }
 
     /// Previously acknowledged opaque tombstones are harmless to leave untouched.
@@ -678,7 +679,7 @@ nonisolated enum SyncMergeService {
                     entityKind: d.entityKind, deletedAt: d.deletedAt, snapshotDate: d.snapshotDate, itemID: d.itemID)
             }
             return .init(exportedAt: payload.exportedAt, categories: payload.categories, items: payload.items,
-                         snapshots: snapshots, deletions: deletions)
+                         snapshots: snapshots, deletions: deletions, syncedPreferences: payload.syncedPreferences)
         }
         return (aligned(payloads[0]), aligned(payloads[1]), aligned(payloads[2]))
     }
@@ -708,7 +709,7 @@ nonisolated enum SyncMergeService {
             items: payload.items,
             snapshots: payload.snapshots,
             deletions: payload.deletionRecords,
-            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
+            syncedPreferences: payload.syncedPreferences
         )
         return try encoder.encode(normalized(contentPayload))
     }
@@ -750,7 +751,7 @@ nonisolated enum SyncMergeService {
 
     static func looksLikeSeedOnly(_ payload: ExportPayload) -> Bool {
         guard payload.snapshots.isEmpty, payload.deletionRecords.isEmpty,
-              payload.monthlyExpenseEstimate == nil else { return false }
+              payload.syncedPreferences.isEmpty else { return false }
         let categoryGroups = Set(payload.categories.map(\.group))
         guard categoryGroups.isSubset(of: [AssetGroup.financial.rawValue, AssetGroup.physical.rawValue, AssetGroup.liability.rawValue]) else {
             return false
@@ -823,7 +824,7 @@ nonisolated enum SyncMergeService {
             items: items,
             snapshots: snapshots,
             deletions: deletions,
-            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
+            syncedPreferences: payload.syncedPreferences
         )
     }
 
@@ -991,7 +992,7 @@ nonisolated enum SyncMergeService {
                 }
                 return $0.entityKind < $1.entityKind
             },
-            monthlyExpenseEstimate: payload.monthlyExpenseEstimate
+            syncedPreferences: payload.syncedPreferences
         )
     }
 

@@ -3,7 +3,7 @@
 help:
 	@echo "AssetTimeMachine common targets:"
 	@echo "  make test-sync        - Run fast (<2s) ATMSync SPM unit tests"
-	@echo "  make test-regressions - Run 6 legacy cloud-sync & Time Machine regression tests"
+	@echo "  make test-regressions - Run cloud, Time Machine and offline Mac release checks"
 	@echo "  make audit-i18n       - Run localization audit across iOS & Mac"
 	@echo "  make build-ios        - Validate Release iOS build"
 	@echo "  make build-mac        - Validate Release Native Mac build"
@@ -21,6 +21,7 @@ test-regressions:
 	python3 scripts/test_cloud_user_edits.py
 	python3 scripts/test_cloud_merge.py
 	python3 scripts/test_time_machine_comparison.py
+	python3 scripts/test_mac_testflight_verification.py
 
 audit-i18n:
 	python3 scripts/audit_localizations.py
