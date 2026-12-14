@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 enum FixedExpenseFrequency: String, Codable, CaseIterable, Identifiable {
@@ -190,6 +191,8 @@ private enum ExpenseEstimatorField: Hashable {
 }
 
 struct MonthlyExpenseEstimatorView: View {
+    var cloudStore: AssetTimeMachineCloudStore? = nil
+    @Environment(\.modelContext) private var modelContext
     @AppStorage(MonthlyExpenseEstimateStorage.defaultsKey) private var storedEstimate = ""
     @AppStorage("dashboard.monthlyExpense") private var dashboardMonthlyExpense: Double = 3000
 
@@ -199,6 +202,7 @@ struct MonthlyExpenseEstimatorView: View {
     @State private var draftAmountText = ""
     @State private var draftFrequency: FixedExpenseFrequency = .monthly
     @State private var didLoad = false
+    @State private var isApplyingExternalSync = false
     @FocusState private var focusedField: ExpenseEstimatorField?
 
     private var estimate: MonthlyExpenseEstimate {
@@ -299,6 +303,13 @@ struct MonthlyExpenseEstimatorView: View {
         }
         .onAppear(perform: loadEstimate)
         .onChange(of: items) { _, _ in persistEstimate() }
+        .onChange(of: storedEstimate) { _, newValue in
+            guard didLoad, let saved = MonthlyExpenseEstimateStorage.decode(newValue), saved.items != items else { return }
+            isApplyingExternalSync = true
+            items = saved.items
+            synchronizeDashboardMonthlyExpense(with: saved.monthlyAverage)
+            isApplyingExternalSync = false
+        }
         .onChange(of: filter) { _, newValue in
             switch newValue {
             case .all:
@@ -359,9 +370,15 @@ struct MonthlyExpenseEstimatorView: View {
     }
 
     private func persistEstimate() {
-        guard didLoad, let encoded = MonthlyExpenseEstimateStorage.encode(estimate) else { return }
+        guard didLoad, !isApplyingExternalSync,
+              let encoded = MonthlyExpenseEstimateStorage.encode(estimate) else { return }
+        let changed = encoded != storedEstimate
         storedEstimate = encoded
         synchronizeDashboardMonthlyExpense(with: estimate.monthlyAverage)
+        if changed {
+            MonthlyExpenseSyncStore.recordLocalModification()
+            cloudStore?.scheduleAutoSync(from: modelContext)
+        }
     }
 
     private func synchronizeDashboardMonthlyExpense(with monthlyAverage: Double) {

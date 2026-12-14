@@ -128,8 +128,23 @@ nonisolated enum CloudDocumentCodec {
     }
     static func json<T: Encodable>(_ value: T) throws -> CloudJSON { try decode(CloudJSON.self, from: encode(value)) }
 
+    static func headerDocument(for estimate: ExportPayload.MonthlyExpenseEstimatePayload?) throws -> CloudJSON {
+        guard let estimate else { return .object([:]) }
+        return .object(["monthlyExpenseEstimate": try json(estimate)])
+    }
+
+    static func monthlyExpenseEstimate(from header: CloudJSON) throws -> ExportPayload.MonthlyExpenseEstimatePayload? {
+        guard case .object(let fields) = header,
+              let value = fields["monthlyExpenseEstimate"], value != .null else {
+            return nil
+        }
+        return try decode(ExportPayload.MonthlyExpenseEstimatePayload.self, from: encode(value))
+    }
+
     static func partition(_ payload: ExportPayload) throws -> [CloudDocumentKey: CloudJSON] {
-        var result: [CloudDocumentKey: CloudJSON] = [.init(kind: "header", id: "root"): .object([:])]
+        var result: [CloudDocumentKey: CloudJSON] = [
+            .init(kind: "header", id: "root"): try headerDocument(for: payload.monthlyExpenseEstimate)
+        ]
         for value in payload.categories { result[.init(kind: "category", id: value.id.uuidString)] = try json(value) }
         for value in payload.items { result[.init(kind: "item", id: value.id.uuidString)] = try json(value) }
         for value in payload.snapshots { result[.init(kind: "snapshot", id: value.id.uuidString)] = try json(value) }
@@ -144,11 +159,14 @@ nonisolated enum CloudDocumentCodec {
             try documents.filter { $0.key.kind == kind && $0.value != .null }
                 .sorted { $0.key.id < $1.key.id }.map { try decode(type, from: encode($0.value)) }
         }
+        let header = documents[.init(kind: "header", id: "root")] ?? .object([:])
+        let monthlyExpenseEstimate = try monthlyExpenseEstimate(from: header)
         return try .init(exportedAt: Date(timeIntervalSince1970: 0),
                          categories: records("category", ExportPayload.CategoryPayload.self),
                          items: records("item", ExportPayload.ItemPayload.self),
                          snapshots: records("snapshot", ExportPayload.SnapshotPayload.self),
-                         deletions: records("deletion", ExportPayload.DeletionPayload.self))
+                         deletions: records("deletion", ExportPayload.DeletionPayload.self),
+                         monthlyExpenseEstimate: monthlyExpenseEstimate)
     }
 
     static func userContent(_ value: CloudJSON, key: CloudDocumentKey,

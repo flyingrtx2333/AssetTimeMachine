@@ -1160,7 +1160,8 @@ struct NativeSettingsView: View {
                 .environment(\.modelContext, context)
         }
         .sheet(isPresented: $showsExpenses) {
-            NativeExpenseEstimator(monthlyExpense: $monthlyExpense)
+            NativeExpenseEstimator(monthlyExpense: $monthlyExpense, cloud: cloud)
+                .environment(\.modelContext, context)
         }
         .sheet(isPresented: $showsSupport) {
             VStack(spacing: 0) {
@@ -1293,7 +1294,9 @@ private struct NativeExpenseEstimate: Codable {
 
 private struct NativeExpenseEstimator: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
     @Binding var monthlyExpense: Double
+    @ObservedObject var cloud: AssetTimeMachineCloudStore
     @State private var items: [NativeExpenseLine] = []
     @State private var error: String?
     @State private var loadFailed = false
@@ -1360,8 +1363,13 @@ private struct NativeExpenseEstimator: View {
         }
         guard let data = try? JSONEncoder().encode(NativeExpenseEstimate(items: items)),
               let raw = String(data: data, encoding: .utf8) else { return }
+        let previous = HomePreferences.defaults.string(forKey: storageKey)
         HomePreferences.defaults.set(raw, forKey: storageKey)
         monthlyExpense = monthlyTotal
+        if previous != raw {
+            MonthlyExpenseSyncStore.recordLocalModification(in: HomePreferences.defaults)
+            cloud.scheduleAutoSync(from: context)
+        }
         dismiss()
     }
 }

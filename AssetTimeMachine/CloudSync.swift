@@ -1144,6 +1144,7 @@ final class AssetTimeMachineCloudStore: ObservableObject {
         let local = descendantIDs.isSubset(of: incomingIDs) ? incomingLocal : try ImportExportService.exportDays(ids, from: metadata)
         var desired = try CloudDocumentCodec.partition(local)
         let localCatalog = desired.filter { ["category", "item"].contains($0.key.kind) }
+        var mergedMonthlyExpense: ExportPayload.MonthlyExpenseEstimatePayload?
         for document in documents {
             let base = try CloudReplicaCache.value(CloudReplicaCache.document(scope: scope, key: document.key, in: metadata))
             let here = desired[document.key] ?? .null
@@ -1160,6 +1161,16 @@ final class AssetTimeMachineCloudStore: ObservableObject {
                     if sameDay.contains(where: { $0.id != incoming.id }) { throw CloudDeltaControl.legacy }
                 }
                 desired[document.key] = document.value
+            } else {
+                let baseEstimate = try CloudDocumentCodec.monthlyExpenseEstimate(from: base)
+                let localEstimate = MonthlyExpenseSyncStore.currentPayload()
+                let remoteEstimate = try CloudDocumentCodec.monthlyExpenseEstimate(from: document.value)
+                mergedMonthlyExpense = SyncMergeService.mergeMonthlyExpense(
+                    local: localEstimate,
+                    remote: remoteEstimate,
+                    baseline: baseEstimate
+                )
+                desired[document.key] = try CloudDocumentCodec.headerDocument(for: mergedMonthlyExpense)
             }
         }
         let incomingPayload = try CloudDocumentCodec.payload(desired)
@@ -1193,6 +1204,9 @@ final class AssetTimeMachineCloudStore: ObservableObject {
             try CloudReplicaCache.update(documents, scope: scope, in: context)
             state.cursor = cursor
             try context.save()
+            if let mergedMonthlyExpense {
+                MonthlyExpenseSyncStore.applySyncedPayload(mergedMonthlyExpense)
+            }
             localDataRevision &+= 1
         } catch { context.rollback(); throw error }
     }
@@ -1225,7 +1239,8 @@ final class AssetTimeMachineCloudStore: ObservableObject {
         let payload = ExportPayload(exportedAt: repaired.payload.exportedAt,
             categories: repaired.payload.categories, items: repaired.payload.items,
             snapshots: repaired.payload.snapshots.filter { repaired.changedSnapshotIDs.contains($0.id) },
-            deletions: repaired.payload.deletionRecords)
+            deletions: repaired.payload.deletionRecords,
+            monthlyExpenseEstimate: repaired.payload.monthlyExpenseEstimate)
         let exclusiveID = try ModelContextMutationBarrier.shared.beginExclusiveDrain()
         isApplyingLocalData = true; syncPhase = .applying
         defer { ModelContextMutationBarrier.shared.finishExclusive(exclusiveID); isApplyingLocalData = false }
@@ -1308,7 +1323,15 @@ final class AssetTimeMachineCloudStore: ObservableObject {
         guard !context.hasChanges, !ModelContextMutationBarrier.shared.hasPendingWrites,
               !ModelContextMutationBarrier.shared.hasBlockingEditorDraft,
               ModelStoreRevisionClock.shared.currentRevision() == revisionBeforeExport else { throw CloudDeltaControl.deferred }
-        guard needsFullComparison || scan.hasLocalChanges else {
+        let headerKey = CloudDocumentKey(kind: "header", id: "root")
+        let localHeaderValue = try CloudDocumentCodec.headerDocument(for: MonthlyExpenseSyncStore.currentPayload())
+        let headerMetadata = ModelContext(context.container)
+        let priorHeaderRow = try CloudReplicaCache.document(scope: scope, key: headerKey, in: headerMetadata)
+        let priorHeaderRaw = try CloudReplicaCache.value(priorHeaderRow)
+        let priorHeaderValue: CloudJSON = priorHeaderRaw == .null ? .object([:]) : priorHeaderRaw
+        let headerChanged = try CloudDocumentCodec.userContent(priorHeaderValue, key: headerKey, catalog: [:])
+            != CloudDocumentCodec.userContent(localHeaderValue, key: headerKey, catalog: [:])
+        guard needsFullComparison || scan.hasLocalChanges || headerChanged else {
             if scan.token != current.historyToken {
                 let metadata = ModelContext(context.container); metadata.author = "atm.cloud.replica"
                 guard let state = try CloudReplicaCache.state(scope: scope, in: metadata),
@@ -1333,15 +1356,17 @@ final class AssetTimeMachineCloudStore: ObservableObject {
         let metadata = ModelContext(context.container); metadata.author = "atm.cloud.replica"
         let catalog = candidates.filter { ["category", "item"].contains($0.key.kind) }
         let baseRows = try CloudReplicaCache.documents(scope: scope,
-            kinds: fullComparison ? nil : ["category", "item", "deletion"], in: metadata)
-        var keys = Set(candidates.keys).union(baseRows.keys).filter { $0.kind != "header" }
+            kinds: fullComparison ? nil : ["header", "category", "item", "deletion"], in: metadata)
+        var keys = Set(candidates.keys).union(baseRows.keys)
         if !fullComparison {
             keys = keys.filter { $0.kind != "snapshot" || UUID(uuidString: $0.id).map { scan.snapshotIDs.contains($0) } == true }
         }
         var changes: [CloudDeltaChange] = []
         for key in keys.sorted(by: { $0.wireKey < $1.wireKey }) {
             let row = try baseRows[key] ?? CloudReplicaCache.document(scope: scope, key: key, in: metadata)
-            let prior = try CloudReplicaCache.value(row), value = candidates[key] ?? .null
+            let priorRaw = try CloudReplicaCache.value(row)
+            let prior: CloudJSON = (key.kind == "header" && priorRaw == .null) ? .object([:]) : priorRaw
+            let value = candidates[key] ?? .null
             guard prior != value else { continue }
             if try CloudDocumentCodec.userContent(prior, key: key, catalog: catalog)
                 != CloudDocumentCodec.userContent(value, key: key, catalog: catalog) {
