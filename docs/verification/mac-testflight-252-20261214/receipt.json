@@ -1,0 +1,33 @@
+{
+  "version": "1.15",
+  "build": "252",
+  "platform": "MAC_OS",
+  "bundleId": "com.flyingrtx.AssetTimeMachine.mac",
+  "source": "54cfe80e0c0f589a87aae83f1238623e89cc8298",
+  "appId": "6842266199",
+  "buildId": "19f50db9-2f3c-4ba2-bbe8-bcb27a590e63",
+  "deliveryId": "19f50db9-2f3c-4ba2-bbe8-bcb27a590e63",
+  "uploadState": {
+    "errors": [],
+    "warnings": [],
+    "infos": [],
+    "state": "COMPLETE"
+  },
+  "buildProcessingState": "VALID",
+  "buildAudienceType": "INTERNAL_ONLY",
+  "minimumOS": "15.0",
+  "internalBuildState": "IN_BETA_TESTING",
+  "internalGroup": "flyingrtx",
+  "testerCount": 1,
+  "pkg": "01-AssetTimeMachine.pkg",
+  "pkgSize": 21949825,
+  "pkgAppleMD5": "FB4E35E7EB0CE3652AAE640E950EF60C",
+  "pkgSHA256": "28707416cef452e3173914e56911280b73b2cae27670bc28357ba0c30e524fba",
+  "serverArtifactMatched": true,
+  "localizedTestNotes": {
+    "zh-Hans": "全新重绘原生 Mac 首页与时光机界面：采用 macOS 26 液态玻璃悬浮控制、影院级渐变面积曲线、双向联动环形资产占比检查器，并支持资产走势与净资产变动日历一键切换。",
+    "zh-Hant": "全新重繪原生 Mac 首頁與時光機介面：採用 macOS 26 液態玻璃懸浮控制、劇院級漸層面積曲線、雙向聯動環形資產佔比檢查器，並支援資產走勢與淨資產變動日曆一鍵切換。",
+    "en-US": "Redesigned native Mac Home and Time Machine UI with macOS 26 Liquid Glass floating controls, cinema gradient area charts, an interactive asset-allocation donut inspector, and one-click switching between Trend and Net-Worth Change Calendar."
+  },
+  "checkedAt": "2026-12-14T07:27:51.450401+00:00"
+}
