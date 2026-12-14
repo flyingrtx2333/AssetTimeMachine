@@ -166,7 +166,7 @@ nonisolated enum CloudDocumentCodec {
                          items: records("item", ExportPayload.ItemPayload.self),
                          snapshots: records("snapshot", ExportPayload.SnapshotPayload.self),
                          deletions: records("deletion", ExportPayload.DeletionPayload.self),
-                         monthlyExpenseEstimate: preferences.monthlyExpenseEstimate)
+                         syncedPreferences: preferences)
     }
 
     static func userContent(_ value: CloudJSON, key: CloudDocumentKey,

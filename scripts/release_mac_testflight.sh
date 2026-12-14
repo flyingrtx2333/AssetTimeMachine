@@ -224,13 +224,16 @@ xcodebuild -exportArchive \
     > "$REL_DIR/export.log" 2>&1 || { tail -n 120 "$REL_DIR/export.log"; exit 1; }
 
 echo "[4/5] Uploading & verifying MD5/size + TestFlight distribution"
-VERSION="$VERSION" BUILD="$BUILD" REV="$REV" REL_DIR="$REL_DIR" \
+REPO_ROOT="$REPO_ROOT" VERSION="$VERSION" BUILD="$BUILD" REV="$REV" REL_DIR="$REL_DIR" \
 MAC_APP_ID="$MAC_APP_ID" \
 NOTE_ZH="$NOTE_ZH" NOTE_HANT="$NOTE_HANT" NOTE_EN="$NOTE_EN" \
 python3 - <<'PY'
 import base64, datetime, hashlib, json, os, pathlib, shutil, subprocess, sys, threading, time, urllib.parse, urllib.request
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+sys.path.insert(0, str(pathlib.Path(os.environ["REPO_ROOT"]) / "scripts"))
+from mac_testflight_verification import group_contains_build, records, verify_distribution
 
 rel = pathlib.Path(os.environ["REL_DIR"])
 version = os.environ["VERSION"]
@@ -371,11 +374,11 @@ for poll in range(1, 31):
         continue
     assert battrs["processingState"] == "VALID", f"Unexpected state: {battrs['processingState']}"
 
-    groups = asc_get(f"apps/{app_id}/betaGroups")
+    groups = records(asc_req, f"apps/{app_id}/betaGroups")
     flying = next(g for g in groups if g["attributes"]["name"] == "flyingrtx" and g["attributes"]["isInternalGroup"])
     group_id = flying["id"]
 
-    existing = {r["attributes"]["locale"]: r for r in asc_get(f"builds/{build_id}/betaBuildLocalizations")}
+    existing = {r["attributes"]["locale"]: r for r in records(asc_req, f"builds/{build_id}/betaBuildLocalizations")}
     for loc, txt in notes.items():
         if loc in existing:
             asc_req("PATCH", f"betaBuildLocalizations/{existing[loc]['id']}", body={"data": {"type": "betaBuildLocalizations", "id": existing[loc]["id"], "attributes": {"whatsNew": txt}}})
@@ -383,11 +386,10 @@ for poll in range(1, 31):
             asc_req("POST", "betaBuildLocalizations", body={"data": {"type": "betaBuildLocalizations", "attributes": {"locale": loc, "whatsNew": txt}, "relationships": {"build": {"data": {"type": "builds", "id": build_id}}}}})
 
     link = {"type": "builds", "id": build_id}
-    if link not in asc_get(f"betaGroups/{group_id}/relationships/builds"):
+    if not group_contains_build(asc_req, group_id, build_id):
         asc_req("POST", f"betaGroups/{group_id}/relationships/builds", body={"data": [link]})
 
-    beta = asc_req("GET", f"builds/{build_id}/buildBetaDetail")["data"]["attributes"]
-    assert beta["internalBuildState"] == "IN_BETA_TESTING"
+    verified_notes, internal_state = verify_distribution(asc_req, build_id, group_id, notes)
     receipt = {
         "version": version,
         "build": number,
@@ -398,14 +400,15 @@ for poll in range(1, 31):
         "buildId": build_id,
         "deliveryId": upload["id"],
         "buildProcessingState": battrs["processingState"],
-        "internalBuildState": beta["internalBuildState"],
+        "internalBuildState": internal_state,
         "internalGroup": "flyingrtx",
+        "internalGroupId": group_id,
         "pkg": pkg.name,
         "pkgSize": attrs["fileSize"],
         "pkgAppleMD5": checksum["hash"],
         "pkgSHA256": sha256,
         "serverArtifactMatched": True,
-        "localizedTestNotes": notes,
+        "localizedTestNotes": verified_notes,
         "checkedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
     }
     (rel / "release-receipt.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n")

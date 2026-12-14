@@ -11,18 +11,11 @@ nonisolated struct ExportPayload: Codable, Sendable {
     let items: [ItemPayload]
     let snapshots: [SnapshotPayload]
     let deletions: [DeletionPayload]?
-    var monthlyExpenseEstimate: MonthlyExpenseEstimatePayload? = nil
+    var syncedPreferences = SyncedPreferences()
 
     var deletionRecords: [DeletionPayload] {
         deletions ?? []
     }
-
-    var syncedPreferences: SyncedPreferences {
-        SyncedPreferences(monthlyExpenseEstimate: monthlyExpenseEstimate)
-    }
-
-    typealias MonthlyExpenseLinePayload = ATMSync.MonthlyExpenseLinePayload
-    typealias MonthlyExpenseEstimatePayload = ATMSync.MonthlyExpenseEstimatePayload
 
     nonisolated struct CategoryPayload: Codable, Sendable {
         let id: UUID
@@ -86,6 +79,34 @@ nonisolated struct ExportPayload: Codable, Sendable {
         let deletedAt: Date
         var snapshotDate: Date? = nil
         var itemID: UUID? = nil
+    }
+}
+
+// Backups and cloud headers share flat preference keys. Keep older exports readable
+// and avoid introducing a nested "syncedPreferences" object for older clients.
+nonisolated extension ExportPayload {
+    private enum CodingKeys: String, CodingKey {
+        case exportedAt, categories, items, snapshots, deletions
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        exportedAt = try fields.decode(Date.self, forKey: .exportedAt)
+        categories = try fields.decode([CategoryPayload].self, forKey: .categories)
+        items = try fields.decode([ItemPayload].self, forKey: .items)
+        snapshots = try fields.decode([SnapshotPayload].self, forKey: .snapshots)
+        deletions = try fields.decodeIfPresent([DeletionPayload].self, forKey: .deletions)
+        syncedPreferences = try SyncedPreferences(from: decoder)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        try fields.encode(exportedAt, forKey: .exportedAt)
+        try fields.encode(categories, forKey: .categories)
+        try fields.encode(items, forKey: .items)
+        try fields.encode(snapshots, forKey: .snapshots)
+        try fields.encodeIfPresent(deletions, forKey: .deletions)
+        try syncedPreferences.encode(to: encoder)
     }
 }
 
@@ -259,7 +280,7 @@ actor CloudExportProjectionStore {
                 items: itemPayloads,
                 snapshots: snapshotPayloads,
                 deletions: deletionPayloads,
-                monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()
+                syncedPreferences: MonthlyExpenseSyncStore.currentPreferences()
             )
         }
 

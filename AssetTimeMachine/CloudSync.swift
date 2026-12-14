@@ -726,7 +726,7 @@ final class AssetTimeMachineCloudStore: ObservableObject {
             categories: repaired.payload.categories, items: repaired.payload.items,
             snapshots: repaired.payload.snapshots.filter { repaired.changedSnapshotIDs.contains($0.id) },
             deletions: repaired.payload.deletionRecords,
-            monthlyExpenseEstimate: repaired.payload.monthlyExpenseEstimate)
+            syncedPreferences: repaired.payload.syncedPreferences)
         let exclusiveID = try ModelContextMutationBarrier.shared.beginExclusiveDrain()
         isApplyingLocalData = true; syncPhase = .applying
         defer { ModelContextMutationBarrier.shared.finishExclusive(exclusiveID); isApplyingLocalData = false }

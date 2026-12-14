@@ -1,29 +1,24 @@
 """Exercise the actual shared merge implementation with isolated payloads."""
-import pathlib
-import subprocess
-import tempfile
+from cloud_regression import run_cloud_regression
 
 
 def test_cloud_merge():
-    root = pathlib.Path(__file__).resolve().parents[1]
-    ie_source = (root / "AssetTimeMachine/ImportExport.swift").read_text()
-    merge_source = (root / "AssetTimeMachine/SyncMergeService.swift").read_text()
-    atm_prefs = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferences.swift").read_text().replace("import Foundation", "")
-    atm_merge = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferencesMerge.swift").read_text().replace("import Foundation", "")
-    payload = (
-        "public enum ATMSync {\n" + atm_prefs + "\n}\n"
-        + "public typealias MonthlyExpenseLinePayload = ATMSync.MonthlyExpenseLinePayload\n"
-        + "public typealias MonthlyExpenseEstimatePayload = ATMSync.MonthlyExpenseEstimatePayload\n"
-        + "public typealias SyncedPreferences = ATMSync.SyncedPreferences\n"
-        + atm_merge + "\n"
-        + ie_source[ie_source.index("nonisolated struct ExportPayload:"):ie_source.index("nonisolated struct VersionedExportPayload:")]
-    )
-    merge = merge_source[merge_source.index("nonisolated enum SyncMergeService {"):]
-    support = """import Foundation
-    enum AssetGroup: String { case financial, physical, liability }
-    enum SyncDeletedEntityKind: String { case category, item, snapshot, entry }
-    """
     scenarios = r"""
+    // Full backups must retain the original flat keys, including when preferences are absent.
+    let backupDecoder = JSONDecoder()
+    backupDecoder.dateDecodingStrategy = .iso8601
+    let backupEncoder = JSONEncoder()
+    backupEncoder.dateEncodingStrategy = .iso8601
+    for suffix in ["", #","monthlyExpenseEstimate":{"items":[],"updatedAt":"2026-01-01T00:00:00Z"}"#] {
+        let raw = #"{"exportedAt":"2026-01-01T00:00:00Z","categories":[],"items":[],"snapshots":[]"# + suffix + "}"
+        let data = Data(raw.utf8)
+        let backup = try backupDecoder.decode(ExportPayload.self, from: data)
+        precondition(backup.syncedPreferences.isEmpty == suffix.isEmpty)
+        let original = try JSONSerialization.jsonObject(with: data) as! NSDictionary
+        let restored = try JSONSerialization.jsonObject(with: backupEncoder.encode(backup)) as! NSDictionary
+        precondition(original == restored)
+        precondition(SyncMergeService.mergedPayload(local: backup, remote: backup).syncedPreferences == backup.syncedPreferences)
+    }
     let entryID = UUID(), snapshotID = UUID()
     func payload(_ amount: Double, _ time: Double, _ note: String = "", _ extra: Bool = false) -> ExportPayload {
         let date = Date(timeIntervalSince1970: time)
@@ -41,6 +36,12 @@ def test_cloud_merge():
     func amount(_ p: ExportPayload) -> Double? { p.snapshots[0].entries.first { $0.id == entryID }?.amount }
     let old = payload(100, 1000, "old Mac")
     let phone = payload(200, 2000, "phone")
+    var editedPreferences = phone
+    editedPreferences.syncedPreferences = SyncedPreferences(monthlyExpenseEstimate: .init(items: [], updatedAt: phone.exportedAt))
+    let reconciled = try SyncMergeService.reconciledPayload(local: old, remote: editedPreferences, baseline: old)
+    precondition(reconciled.syncedPreferences == editedPreferences.syncedPreferences)
+    let shared = SyncMergeService.sharedHistoryBaseline(local: editedPreferences, remote: editedPreferences)
+    precondition(shared?.syncedPreferences == editedPreferences.syncedPreferences)
     let restored = SyncMergeService.mergedPayload(local: old, remote: phone)
     precondition(amount(restored) == 200, "older Mac must not overwrite newer phone")
     precondition(SyncMergeService.isSameContent(restored, phone), "remote-only change should not require upload")
@@ -257,14 +258,9 @@ def test_cloud_merge():
         baseline: reorderedRows(baseline, reverse: false))
     precondition(SyncMergeService.isSameContent(multiEntryPull, orderedCloud),
         "entry array ordering must not retain a stale header timestamp or cause another upload")
-    print("PASS: 41 cloud merge regression checks")
+    print("PASS: cloud merge, preference reconciliation and backup compatibility")
     """
-    with tempfile.TemporaryDirectory(prefix="atm-cloud-merge-") as folder:
-        main = pathlib.Path(folder) / "main.swift"
-        executable = pathlib.Path(folder) / "probe"
-        main.write_text(support + payload + merge + scenarios)
-        subprocess.run(["swiftc", str(main), "-o", str(executable)], check=True, cwd=root)
-        subprocess.run([str(executable)], check=True)
+    run_cloud_regression(scenarios)
 
 
 if __name__ == "__main__":

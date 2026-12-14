@@ -1,28 +1,8 @@
 """Focused legacy-value review checks against the actual shared reconciler."""
-from pathlib import Path
-import subprocess
-import tempfile
+from cloud_regression import run_cloud_regression
 
 
 def test_cloud_conflict_review():
-    root = Path(__file__).resolve().parents[1]
-    ie_source = (root / "AssetTimeMachine/ImportExport.swift").read_text()
-    merge_source = (root / "AssetTimeMachine/SyncMergeService.swift").read_text()
-    atm_prefs = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferences.swift").read_text().replace("import Foundation", "")
-    atm_merge = (root / "Packages/ATMSync/Sources/ATMSync/SyncedPreferencesMerge.swift").read_text().replace("import Foundation", "")
-    payload = (
-        "public enum ATMSync {\n" + atm_prefs + "\n}\n"
-        + "public typealias MonthlyExpenseLinePayload = ATMSync.MonthlyExpenseLinePayload\n"
-        + "public typealias MonthlyExpenseEstimatePayload = ATMSync.MonthlyExpenseEstimatePayload\n"
-        + "public typealias SyncedPreferences = ATMSync.SyncedPreferences\n"
-        + atm_merge + "\n"
-        + ie_source[ie_source.index("nonisolated struct ExportPayload:"):ie_source.index("nonisolated struct VersionedExportPayload:")]
-    )
-    merge = merge_source[merge_source.index("nonisolated enum SyncMergeService {"):]
-    support = """import Foundation
-    enum AssetGroup: String { case financial, physical, liability }
-    enum SyncDeletedEntityKind: String { case category, item, snapshot, entry }
-    """
     scenarios = r'''
     let account = UUID(), extraAccount = UUID(), firstDay = UUID(), secondDay = UUID(), thirdDay = UUID()
     let firstRow = UUID(), secondRow = UUID(), thirdRow = UUID(), extraRow = UUID()
@@ -120,12 +100,7 @@ def test_cloud_conflict_review():
     precondition(phoneIntent != changedIntent, "User changes must expire a review")
     print("PASS: legacy field review, both choices, future days, cloud additions, stale keys, partial choices, consensus, deletion guard and intent fingerprints")
     '''
-    with tempfile.TemporaryDirectory(prefix="atm-cloud-review-") as directory:
-        main = Path(directory) / "main.swift"
-        executable = Path(directory) / "probe"
-        main.write_text(support + payload + merge + scenarios)
-        subprocess.run(["swiftc", str(main), "-o", str(executable)], check=True, cwd=root)
-        subprocess.run([str(executable)], check=True)
+    run_cloud_regression(scenarios)
 
 
 if __name__ == "__main__":

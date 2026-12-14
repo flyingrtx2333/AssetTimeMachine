@@ -86,7 +86,7 @@ enum ImportExportService {
                         snapshotDate: tombstone.snapshotDate, itemID: tombstone.itemID
                 )
             },
-            monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()
+            syncedPreferences: MonthlyExpenseSyncStore.currentPreferences()
         )
     }
 
@@ -106,7 +106,7 @@ enum ImportExportService {
             return VersionedExportPayload(payload: ExportPayload(exportedAt: .now,
                 categories: payload.categories, items: payload.items,
                 snapshots: payload.snapshots, deletions: payload.deletions,
-                monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload()),
+                syncedPreferences: MonthlyExpenseSyncStore.currentPreferences()),
                 storeRevision: cachedExport.storeRevision)
         }
 
@@ -186,7 +186,7 @@ enum ImportExportService {
                          snapshotDate: tombstone.snapshotDate, itemID: tombstone.itemID)
         }
         return .init(exportedAt: .now, categories: categories, items: items, snapshots: snapshots,
-                     deletions: deletions, monthlyExpenseEstimate: MonthlyExpenseSyncStore.currentPayload())
+                     deletions: deletions, syncedPreferences: MonthlyExpenseSyncStore.currentPreferences())
     }
 
     @MainActor
@@ -785,8 +785,8 @@ enum ImportExportService {
             if context.hasChanges && saveChanges {
                 try context.save()
             }
-            if saveChanges, let monthlyExpenseEstimate = payload.monthlyExpenseEstimate {
-                MonthlyExpenseSyncStore.applySyncedPreferences(SyncedPreferences(monthlyExpenseEstimate: monthlyExpenseEstimate))
+            if saveChanges, !payload.syncedPreferences.isEmpty {
+                MonthlyExpenseSyncStore.applySyncedPreferences(payload.syncedPreferences)
             }
         } catch {
             context.rollback()
