@@ -1,0 +1,33 @@
+{
+  "version": "1.15",
+  "build": "253",
+  "platform": "MAC_OS",
+  "bundleId": "com.flyingrtx.AssetTimeMachine.mac",
+  "source": "dbd55e02e70d7c829c0edb36e60bc3e048ad6462",
+  "appId": "6842266199",
+  "buildId": "94ea0157-eeb7-4ddf-8baa-46f5407cd3fe",
+  "deliveryId": "94ea0157-eeb7-4ddf-8baa-46f5407cd3fe",
+  "uploadState": {
+    "errors": [],
+    "warnings": [],
+    "infos": [],
+    "state": "COMPLETE"
+  },
+  "buildProcessingState": "VALID",
+  "buildAudienceType": "INTERNAL_ONLY",
+  "minimumOS": "15.0",
+  "internalBuildState": "IN_BETA_TESTING",
+  "internalGroup": "flyingrtx",
+  "testerCount": 1,
+  "pkg": "01-AssetTimeMachine.pkg",
+  "pkgSize": 22027767,
+  "pkgAppleMD5": "6F61216F80645DED4EE236FB590B2232",
+  "pkgSHA256": "11cbb7d355262f6202ed316f8af2062e08a25e3ee9289d78040bfe83443688a9",
+  "serverArtifactMatched": true,
+  "localizedTestNotes": {
+    "zh-Hans": "1.15 (253)：新增「月开支估算」跨平台云同步（Mac / iOS 自动同步月开支明细与合计，并在同步后实时刷新），同时包含全新液态玻璃风格原生 Mac 首页与时光机界面。",
+    "zh-Hant": "1.15 (253)：新增「月開支估算」跨平台雲同步（Mac / iOS 自動同步月開支明細與合計，並在同步後即時重新整理），同時包含全新液態玻璃風格原生 Mac 首頁與時光機介面。",
+    "en-US": "1.15 (253): Added cross-platform cloud sync for Monthly Expense Estimator (syncs itemized monthly expenses and totals between Mac and iOS with live UI refresh), alongside the redesigned Liquid Glass native Mac Home and Time Machine UI."
+  },
+  "checkedAt": "2026-12-14T12:02:33.329056+00:00"
+}
