@@ -17,8 +17,8 @@ struct TimeMachineChangeCalendar: View {
     private var colorRaw = AssetChangeColorScheme.region.rawValue
     @State private var data: AssetChangeYear?
     private let cellHeight: CGFloat = 24
-    private let rowGap: CGFloat = 3
-    private let headerHeight: CGFloat = 16
+    private let rowGap: CGFloat = 4
+    private let headerHeight: CGFloat = 19
     private let columnGap = AssetChangeCellPresentation.gap
     private var colors: AssetChangeColorScheme { AssetChangeColorScheme(rawValue: colorRaw) ?? .region }
     private var year: Int {
@@ -31,11 +31,13 @@ struct TimeMachineChangeCalendar: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 0) {
             if let data {
                 header
                 detail
-                grid(data).dynamicTypeSize(...DynamicTypeSize.large)
+                grid(data)
+                    .dynamicTypeSize(...DynamicTypeSize.large)
+                    .padding(.top, 4)
             }
         }
         .onAppear(perform: rebuild)
@@ -50,7 +52,8 @@ struct TimeMachineChangeCalendar: View {
         let focusedDate = focused.map(\.date).map { Calendar.current.startOfDay(for: $0) }
         return GeometryReader { geometry in
             let cellWidth = AssetChangeCellPresentation.cellWidth(for: geometry.size.width - 28)
-            let leadingWeek = AssetChangeCellPresentation.leadingWeek(for: focusedWeek(data),
+            let activeWeek = focusedWeek(data)
+            let leadingWeek = AssetChangeCellPresentation.leadingWeek(for: activeWeek,
                 totalWeeks: data.weeks, availableWidth: geometry.size.width - 28, recordedWeeks: data.recordedWeeks)
             HStack(alignment: .top, spacing: 6) {
                 VStack(spacing: rowGap) {
@@ -68,7 +71,8 @@ struct TimeMachineChangeCalendar: View {
                             ForEach(0..<data.weeks, id: \.self) { week in
                                 VStack(spacing: rowGap) {
                                     Text(data.weekStarts[week], format: .dateTime.month(.defaultDigits).day().locale(AppLocalization.currentLocale))
-                                        .font(.caption2).foregroundStyle(AssetTheme.textSecondary)
+                                        .font(.caption2.weight(week == activeWeek ? .bold : .medium))
+                                        .foregroundStyle(week == activeWeek ? AssetTheme.goldSoft : AssetTheme.textSecondary)
                                         .monospacedDigit().lineLimit(1).frame(width: cellWidth, height: headerHeight)
                                     ForEach(0..<7) { weekday in
                                         if let day = data.day(week: week, weekday: weekday) { TimeMachineChangeDayCell(revision: data.id, day: day, level: data.intensity(for: day.change), width: cellWidth, height: cellHeight,
@@ -100,7 +104,7 @@ struct TimeMachineChangeCalendar: View {
             Spacer(minLength: 0)
             if let day = focused {
                 Text(amount(day))
-                    .font(.headline).monospacedDigit()
+                    .font(.system(.headline, design: .rounded, weight: .bold)).monospacedDigit()
                     .foregroundStyle(amountsVisible ? day.change.map(colors.color) ?? AssetTheme.textSecondary : AssetTheme.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
@@ -121,10 +125,14 @@ struct TimeMachineChangeCalendar: View {
             Spacer(minLength: 0)
             if let id = focused?.snapshotID {
                 Button { onOpenRecord(id) } label: {
-                    Label(AppLocalization.string("记录"), systemImage: "arrow.up.right")
-                        .font(.caption.weight(.medium)).frame(minHeight: 44)
-                        .contentShape(Rectangle())
-                }.tint(AssetTheme.gold)
+                    HStack(spacing: 4) {
+                        Text(AppLocalization.string("记录"))
+                        Image(systemName: "chevron.right").font(.caption2.bold())
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                }.tint(AssetTheme.goldSoft)
             }
         }
     }
@@ -178,15 +186,24 @@ private struct TimeMachineChangeDayCell: View, Equatable {
             && lhs.localeIdentifier == rhs.localeIdentifier
     }
     var body: some View {
-        let style = AssetChangeCellPresentation.colors(day: day, level: level, scheme: colors, appearance: appearance)
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let style = cellColors
         Button { if let id = day.snapshotID { select(id) } } label: {
-            RoundedRectangle(cornerRadius: 4).fill(style.background)
+            shape.fill(style.background)
                 .overlay {
-                    Text(cellText).font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
-                        .foregroundStyle(style.foreground).lineLimit(1).minimumScaleFactor(0.8)
-                        .padding(.horizontal, 4)
+                    Text(cellText)
+                        .font(.system(size: 12, weight: selected ? .bold : .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(style.foreground)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                        .padding(.horizontal, 3)
                 }
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(selected ? AssetTheme.gold : .clear, lineWidth: 2))
+                .overlay {
+                    if selected {
+                        shape.strokeBorder(AssetTheme.goldSoft, lineWidth: 2)
+                    }
+                }
                 .frame(width: width, height: height)
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(day.snapshotID == nil)
@@ -194,6 +211,15 @@ private struct TimeMachineChangeDayCell: View, Equatable {
             .accessibilityValue(amount(day))
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
+    private var cellColors: (background: Color, foreground: Color) {
+        guard let change = day.change, level > 0 else {
+            return AssetChangeCellPresentation.colors(day: day, level: level, scheme: colors, appearance: appearance)
+        }
+        let tint = colors.color(change)
+        let strength = 0.08 + 0.09 * Double(level - 1)
+        return (tint.opacity(strength), AssetTheme.textPrimary)
+    }
+
     private var cellText: String {
         guard day.snapshotID != nil else { return "" }
         guard amountsVisible else { return "•••" }
