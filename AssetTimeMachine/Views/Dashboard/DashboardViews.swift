@@ -22,7 +22,7 @@ struct DashboardView: View {
     @State private var cachedAllocationSlices: [DashboardAllocationSlice] = []
     @State private var cachedTrendPoints: [TimeMachineTrendPoint] = []
     @State private var cachedRecentTrendPoints: [TimeMachineTrendPoint] = []
-    @State private var cachedThirtyDayChange: Double?
+    @State private var cachedPeriodChange: Double?
     @State private var cachedTrendPointValues: [DashboardTrendPointValue] = []
     @State private var cachedFreedomProjection: FinancialFreedomProjection?
     @State private var cachedTotalAssets: Double?
@@ -34,7 +34,7 @@ struct DashboardView: View {
     @State private var lastLiveMarketCacheToken: Int?
     @State private var showsCloudSyncModal = false
     @State private var showsMacFreedom = false
-    @State private var freedomKeyboardDismissSignal = 0
+    @State private var period: DashboardPeriod = .month
 
     init(
         marketStore: RemoteMarketStore,
@@ -101,19 +101,12 @@ struct DashboardView: View {
                                     summaryStrip
                                     freedomSection
                                         .id("dashboard-freedom-section")
-
-                                    Color.clear
-                                        .frame(height: TabScrollLayout.keyboardDismissSpacer)
-                                        .contentShape(Rectangle())
-                                        .onTapGesture {
-                                            freedomKeyboardDismissSignal += 1
-                                        }
                                 }
                                 #endif
                             }
                         }
                         .padding(.horizontal, 20)
-                        .padding(.top, 16)
+                        .padding(.top, 4)
                         .padding(.bottom, TabScrollLayout.bottomPadding)
                     }
                     .scrollDismissesKeyboard(.interactively)
@@ -143,6 +136,9 @@ struct DashboardView: View {
             } else {
                 cancelDashboardWork()
             }
+        }
+        .onChange(of: period) { _, _ in
+            updateRecentTrendCache(from: cachedTrendPoints)
         }
         .onChange(of: freedomProjectionInput) { _, newInput in
             guard isActive else { return }
@@ -355,22 +351,22 @@ struct DashboardView: View {
     private func updateRecentTrendCache(from points: [TimeMachineTrendPoint]) {
         guard let latest = points.last else {
             cachedRecentTrendPoints = []
-            cachedThirtyDayChange = nil
+            cachedPeriodChange = nil
             return
         }
 
-        let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: latest.date) ?? latest.date
+        let cutoff = period.start(before: latest.date)
         let recent = points.filter { $0.date >= cutoff }
-        cachedRecentTrendPoints = evenlySampledItems(recent, maxCount: 48)
+        cachedRecentTrendPoints = evenlySampledItems(recent, maxCount: 120)
 
-        guard let first = recent.first,
+        guard recent.count > 1, let first = recent.first,
               first.mainAssets.isFinite,
               latest.mainAssets.isFinite,
               abs(first.mainAssets) > .ulpOfOne else {
-            cachedThirtyDayChange = nil
+            cachedPeriodChange = nil
             return
         }
-        cachedThirtyDayChange = (latest.mainAssets / first.mainAssets) - 1
+        cachedPeriodChange = (latest.mainAssets / first.mainAssets) - 1
     }
 
     private func migrateDashboardDefaultsIfNeeded() {
@@ -416,35 +412,29 @@ struct DashboardView: View {
     private var summaryStrip: some View {
         VStack(alignment: .leading, spacing: 0) {
             dashboardGreeting
-                .padding(.bottom, 16)
 
             DashboardAssetHero(
                 totalAmount: totalAssets,
                 recentPoints: cachedRecentTrendPoints,
-                thirtyDayChange: cachedThirtyDayChange,
+                change: cachedPeriodChange,
+                period: $period,
                 amountsVisible: $amountsVisible
             )
-            .padding(.bottom, 20)
+            .padding(.bottom, 10)
+
+            Divider().overlay(AssetTheme.border.opacity(0.55))
+                .padding(.bottom, 6)
 
             if !allocationSlices.isEmpty {
                 DashboardAllocationChart(
                     slices: allocationSlices,
-                    totalAmount: totalAssets,
                     amountsVisible: amountsVisible
                 )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    freedomKeyboardDismissSignal += 1
-                }
             } else {
                 EmptyStateCard(
                     title: AppLocalization.string("暂无资产分布"),
                     systemImage: "chart.pie.fill"
                 )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    freedomKeyboardDismissSignal += 1
-                }
             }
 
             Rectangle()
@@ -457,16 +447,15 @@ struct DashboardView: View {
     private var dashboardGreeting: some View {
         HStack(alignment: .center, spacing: 12) {
             Text(AppLocalization.string(greetingKey))
-                .font(AppTypography.pageHero)
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(AssetTheme.textPrimary)
 
             Spacer(minLength: 12)
 
             Button {
-                freedomKeyboardDismissSignal += 1
                 showsCloudSyncModal = true
             } label: {
-                DashboardCloudStatusButton(store: cloudStore)
+                DashboardCloudStatusButton(store: cloudStore, compact: true)
             }
             .buttonStyle(.plain)
         }
@@ -491,7 +480,6 @@ struct DashboardView: View {
             monthlyExpense: $monthlyExpense,
             inflationRate: $inflationRate,
             usesCurrentAssets: $freedomUsesCurrentAssets,
-            keyboardDismissSignal: $freedomKeyboardDismissSignal,
             amountsVisible: amountsVisible
         )
     }
@@ -500,20 +488,21 @@ struct DashboardView: View {
 
 struct DashboardCloudStatusButton: View {
     @ObservedObject var store: AssetTimeMachineCloudStore
+    var compact = false
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: store.indicatorState.cloudSymbolName)
                 .font(AppTypography.metaStrong)
 
-            Text(statusLabel)
+            Text(compact && store.indicatorState == .idle ? AppLocalization.string("云同步未开启") : statusLabel)
                 .font(AppTypography.metaStrong)
         }
-        .foregroundStyle(store.indicatorState.symbolColor)
-        .padding(.horizontal, 12)
+        .foregroundStyle(compact && store.indicatorState == .idle ? AssetTheme.textSecondary : store.indicatorState.symbolColor)
+        .padding(.horizontal, compact ? 0 : 12)
         .frame(minHeight: 44)
-        .background(AssetTheme.surfaceRaised, in: Capsule())
-        .overlay(Capsule().stroke(AssetTheme.border, lineWidth: 1))
+        .background(AssetTheme.surfaceRaised.opacity(compact ? 0 : 1), in: Capsule())
+        .overlay(Capsule().stroke(AssetTheme.border, lineWidth: compact ? 0 : 1))
         .contentShape(Capsule())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(AppLocalization.string("云同步"))
