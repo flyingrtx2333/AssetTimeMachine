@@ -2,231 +2,11 @@ import SwiftUI
 import Charts
 import UIKit
 
-struct DashboardAllocationDetail: Identifiable {
-    let title: String
-    let amount: Double
-
-    var id: String { title }
-}
-
-struct DashboardAllocationSlice: Identifiable {
-    let title: String
-    let amount: Double
-    let color: Color
-    let details: [DashboardAllocationDetail]
-
-    var id: String { title }
-}
-
-enum DashboardAllocationPalette {
-    static let colors: [Color] = [
-        AssetTheme.goldSoft,
-        AssetTheme.accentBlue,
-        AssetTheme.positive,
-        AssetTheme.accentOrange,
-        Color(red: 173 / 255, green: 132 / 255, blue: 255 / 255),
-        Color(red: 105 / 255, green: 196 / 255, blue: 219 / 255)
-    ]
-}
-
-struct DashboardAssetHero: View {
-    let totalAmount: Double
-    let recentPoints: [TimeMachineTrendPoint]
-    let thirtyDayChange: Double?
-    @Binding var amountsVisible: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("\(AppLocalization.string("总资产")) (CNY)")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(AssetTheme.textSecondary)
-
-                Button {
-                    amountsVisible.toggle()
-                } label: {
-                    Image(systemName: amountsVisible ? "eye" : "eye.slash")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AssetTheme.textSecondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(AppLocalization.string(amountsVisible ? "隐藏资产金额" : "显示资产金额"))
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(alignment: .bottom, spacing: 18) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(amountsVisible ? totalAmount.currencyString() : "••••••")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .foregroundStyle(AssetTheme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.64)
-
-                    HStack(spacing: 8) {
-                        Text(AppLocalization.string("近30日"))
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(AssetTheme.textSecondary)
-
-                        Text(changeText)
-                            .font(.system(size: 13, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(changeColor)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                if recentPoints.count >= 2 {
-                    recentTrendChart
-                        .frame(width: 176, height: 78)
-                }
-            }
-        }
+extension Double {
+    fileprivate var compactInput: String {
+        AppFormatterCache.compactNumberFormatter(maxFractionDigits: 4).string(from: NSNumber(value: self)) ?? String(self)
     }
 
-    private var recentTrendChart: some View {
-        let yDomain = recentValueDomain
-        return Chart {
-            ForEach(recentPoints) { point in
-                AreaMark(
-                    x: .value(AppLocalization.string("日期"), point.date),
-                    yStart: .value(AppLocalization.string("总资产"), yDomain.lowerBound),
-                    yEnd: .value(AppLocalization.string("总资产"), point.mainAssets)
-                )
-                .interpolationMethod(.catmullRom)
-                .foregroundStyle(
-                    LinearGradient(
-                        colors: [AssetTheme.gold.opacity(0.24), AssetTheme.gold.opacity(0.015)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
-
-                LineMark(
-                    x: .value(AppLocalization.string("日期"), point.date),
-                    y: .value(AppLocalization.string("总资产"), point.mainAssets)
-                )
-                .interpolationMethod(.catmullRom)
-                .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                .foregroundStyle(AssetTheme.goldSoft)
-            }
-
-            if let latest = recentPoints.last {
-                PointMark(
-                    x: .value(AppLocalization.string("日期"), latest.date),
-                    y: .value(AppLocalization.string("总资产"), latest.mainAssets)
-                )
-                .foregroundStyle(AssetTheme.goldSoft)
-                .symbolSize(28)
-            }
-        }
-        .chartXAxis(.hidden)
-        .chartYAxis(.hidden)
-        .chartYScale(domain: yDomain)
-        .chartLegend(.hidden)
-        .clipped()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    private var changeText: String {
-        guard let thirtyDayChange, thirtyDayChange.isFinite else { return "--" }
-        return thirtyDayChange.formatted(
-            .percent
-                .sign(strategy: .always())
-                .precision(.fractionLength(2))
-        )
-    }
-
-    private var changeColor: Color {
-        guard let thirtyDayChange else { return AssetTheme.textSecondary }
-        return thirtyDayChange >= 0 ? AssetTheme.goldSoft : AssetTheme.negative
-    }
-
-    private var recentValueDomain: ClosedRange<Double> {
-        ChartLayoutSupport.paddedValueDomain(values: recentPoints.map(\.mainAssets))
-    }
-}
-
-struct DashboardAllocationChart: View {
-    let slices: [DashboardAllocationSlice]
-    let totalAmount: Double
-    let amountsVisible: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 20) {
-                ZStack {
-                    Chart(slices) { slice in
-                        SectorMark(
-                            angle: .value(AppLocalization.string("占比"), slice.amount),
-                            innerRadius: .ratio(0.69),
-                            angularInset: 1.25
-                        )
-                        .foregroundStyle(slice.color)
-                    }
-                    .chartLegend(.hidden)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(!amountsVisible)
-
-                    VStack(spacing: 4) {
-                        Text(AppLocalization.string("总资产"))
-                            .font(.system(size: 10.5, weight: .medium))
-                            .foregroundStyle(AssetTheme.textSecondary)
-
-                        Text(amountsVisible ? totalAmount.dashboardCompactCurrencyString() : "••••")
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(AssetTheme.textPrimary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                }
-                .frame(width: 140, height: 140)
-
-                VStack(spacing: 9) {
-                    ForEach(slices) { slice in
-                        HStack(spacing: 6) {
-                            Circle()
-                                .fill(slice.color)
-                                .frame(width: 7, height: 7)
-
-                            Text(AppLocalization.string(slice.title))
-                                .font(.system(size: 11.5, weight: .medium))
-                                .foregroundStyle(AssetTheme.textPrimary)
-                                .lineLimit(1)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-
-                            Text(amountsVisible ? slice.amount.dashboardCompactCurrencyString() : "••••")
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .monospacedDigit()
-                                .foregroundStyle(AssetTheme.textPrimary)
-                                .lineLimit(1)
-
-                            Text(percentageText(for: slice))
-                                .font(.system(size: 10.5, weight: .medium))
-                                .monospacedDigit()
-                                .foregroundStyle(AssetTheme.textSecondary)
-                                .frame(width: 35, alignment: .trailing)
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity)
-            }
-        }
-    }
-
-    private func percentageText(for slice: DashboardAllocationSlice) -> String {
-        guard totalAmount > 0 else { return "0%" }
-        return (slice.amount / totalAmount).formatted(.percent.precision(.fractionLength(0)))
-    }
-
-}
-
-private extension Double {
     func dashboardCompactCurrencyString() -> String {
         guard isFinite else { return "¥0" }
         let formatter = AppFormatterCache.compactNumberFormatter(maxFractionDigits: 1)
@@ -657,106 +437,6 @@ nonisolated enum FinancialFreedomEstimator {
     }
 }
 
-private struct DashboardFreedomProgressBar: View {
-    @Environment(\.accessibilityReduceMotion) private var accessibilityReduceMotion
-    @State private var sweepProgress: CGFloat = 0
-
-    let progress: Double
-
-    private var clampedProgress: CGFloat {
-        CGFloat(min(max(progress, 0), 1))
-    }
-
-    var body: some View {
-        GeometryReader { geometry in
-            let fillWidth = max(
-                geometry.size.width * clampedProgress,
-                clampedProgress > 0 ? 6 : 0
-            )
-            let sweepWidth = min(76, max(30, fillWidth * 0.42))
-
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                AssetTheme.border.opacity(0.5),
-                                AssetTheme.border.opacity(0.28)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                    )
-                    .overlay {
-                        Capsule()
-                            .stroke(AssetTheme.border.opacity(0.35), lineWidth: 1)
-                    }
-
-                if fillWidth > 0 {
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        AssetTheme.gold.opacity(0.9),
-                                        AssetTheme.goldSoft,
-                                        AssetTheme.gold.opacity(0.82)
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-
-                        if !accessibilityReduceMotion, fillWidth > 12 {
-                            LinearGradient(
-                                colors: [
-                                    .clear,
-                                    Color.white.opacity(0.12),
-                                    Color.white.opacity(0.82),
-                                    Color.white.opacity(0.12),
-                                    .clear
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                            .frame(width: sweepWidth)
-                            .offset(
-                                x: -sweepWidth
-                                    + ((fillWidth + sweepWidth) * sweepProgress)
-                            )
-                            .blendMode(.screen)
-                        }
-                    }
-                    .frame(width: fillWidth)
-                    .clipShape(Capsule())
-                    .shadow(color: AssetTheme.goldSoft.opacity(0.32), radius: 5, y: 1)
-                }
-            }
-        }
-        .frame(height: 8)
-        .task(id: "\(accessibilityReduceMotion)-\(clampedProgress)") {
-            await updateSweepAnimation()
-        }
-    }
-
-    @MainActor
-    private func updateSweepAnimation() async {
-        var resetTransaction = Transaction()
-        resetTransaction.disablesAnimations = true
-        withTransaction(resetTransaction) {
-            sweepProgress = 0
-        }
-
-        guard !accessibilityReduceMotion else { return }
-        await Task.yield()
-        try? await Task.sleep(nanoseconds: 80_000_000)
-        guard !Task.isCancelled else { return }
-        withAnimation(.easeInOut(duration: 1.35)) {
-            sweepProgress = 1
-        }
-    }
-}
-
 struct DashboardFreedomSection: View {
     let projection: FinancialFreedomProjection?
     @Binding var monthlySalary: Double
@@ -764,137 +444,83 @@ struct DashboardFreedomSection: View {
     @Binding var monthlyExpense: Double
     @Binding var inflationRate: Double
     @Binding var usesCurrentAssets: Bool
-    @Binding var keyboardDismissSignal: Int
     let amountsVisible: Bool
 
-    @FocusState private var focusedField: FreedomParameterField?
     @State private var showsAlgorithmExplanation = false
     @State private var showsYearToDateSurplusDetails = false
+    @State private var showsParameters = false
     @State private var monthlyExpenseText = ""
     @State private var inflationRateText = ""
     @State private var monthlySalaryText = ""
     @State private var annualReturnRateText = ""
-
-    private enum FreedomParameterField: Hashable {
-        case monthlyExpense
-        case monthlySalary
-        case inflationRate
-        case annualReturnRate
-    }
+    @State private var includeCurrentAssets = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: 8) {
-                Text(AppLocalization.string("财务自由进度"))
-                    .font(.system(size: 18, weight: .bold))
+            HStack(spacing: 0) {
+                Text(AppLocalization.string("财务自由"))
                     .foregroundStyle(AssetTheme.textPrimary)
+                    .font(.headline)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-
+                    .minimumScaleFactor(0.75)
                 Button {
                     showsAlgorithmExplanation = true
                 } label: {
                     Image(systemName: "info.circle")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AssetTheme.textSecondary)
-                        .frame(width: 28, height: 28)
-                        .contentShape(Circle())
+                        .font(.subheadline)
+                        .frame(width: 36, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
                 .accessibilityLabel(AppLocalization.string("查看财富自由算法说明"))
-
-                Spacer(minLength: 8)
-
-                Text(statusText)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(statusColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-                    .padding(.horizontal, 11)
-                    .frame(height: 30)
-                    .background(statusColor.opacity(0.1), in: Capsule())
-            }
-            .padding(.top, 20)
-            .padding(.bottom, 14)
-
-            HStack(alignment: .center, spacing: 12) {
-                DashboardFreedomProgressBar(progress: freedomProgress)
-
-                Text(freedomProgress.formatted(.percent.precision(.fractionLength(0))))
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(AssetTheme.goldSoft)
-                    .frame(minWidth: 44, alignment: .trailing)
-            }
-            .padding(.bottom, 20)
-
-            HStack(alignment: .top, spacing: 0) {
-                parameterInputField(
-                    title: AppLocalization.string("月开销"),
-                    systemImage: "wallet.bifold",
-                    text: $monthlyExpenseText,
-                    field: .monthlyExpense
-                )
-                parameterDivider
-                parameterInputField(
-                    title: AppLocalization.string("月薪"),
-                    systemImage: "banknote",
-                    text: $monthlySalaryText,
-                    field: .monthlySalary
-                )
-                parameterDivider
-                parameterInputField(
-                    title: AppLocalization.string("通胀率"),
-                    systemImage: "chart.line.uptrend.xyaxis",
-                    text: $inflationRateText,
-                    field: .inflationRate,
-                    suffix: "%"
-                )
-                parameterDivider
-                parameterInputField(
-                    title: AppLocalization.string("年化收益"),
-                    systemImage: "target",
-                    text: $annualReturnRateText,
-                    field: .annualReturnRate,
-                    suffix: "%"
-                )
-            }
-            .padding(.bottom, 18)
-
-            Button {
-                dismissKeyboard()
-                withAnimation(.easeInOut(duration: 0.18)) {
-                    usesCurrentAssets.toggle()
+                Spacer(minLength: 6)
+                Button {
+                    monthlyExpenseText = monthlyExpense.compactInput
+                    monthlySalaryText = monthlySalary.compactInput
+                    inflationRateText = (inflationRate * 100).compactInput
+                    annualReturnRateText = (annualReturnRate * 100).compactInput
+                    includeCurrentAssets = usesCurrentAssets
+                    showsParameters = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(AppLocalization.string("调整参数"))
+                            .font(.subheadline)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-            } label: {
-                HStack(spacing: 9) {
-                    Image(systemName: usesCurrentAssets ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(usesCurrentAssets ? AssetTheme.goldSoft : AssetTheme.textSecondary)
-
-                    Text(AppLocalization.string("根据当前资产计算"))
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AssetTheme.textSecondary)
-
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .padding(.bottom, 14)
-            .accessibilityValue(AppLocalization.string(usesCurrentAssets ? "已开启" : "已关闭"))
+            .foregroundStyle(AssetTheme.textSecondary)
+            .padding(.top, 8)
 
-            Rectangle()
-                .fill(AssetTheme.border.opacity(0.5))
-                .frame(height: 1)
-
+            HStack {
+                Text(statusText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(statusColor)
+                Spacer()
+                Text(freedomProgress.formatted(.percent.precision(.fractionLength(0))))
+                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                    .foregroundStyle(AssetTheme.goldSoft)
+            }
+            .padding(.vertical, 7)
+            Capsule()
+                .fill(AssetTheme.border.opacity(0.56))
+                .frame(height: 8)
+                .overlay(alignment: .leading) {
+                    GeometryReader { proxy in
+                        Capsule().fill(AssetTheme.goldSoft)
+                            .frame(width: proxy.size.width * freedomProgress)
+                    }
+                }
+                .padding(.vertical, 6)
             yearToDateSurplusRow
-                .padding(.vertical, 14)
-
-            Rectangle()
-                .fill(AssetTheme.border.opacity(0.5))
-                .frame(height: 1)
-
+                .frame(minHeight: 48)
+            Divider().overlay(AssetTheme.border.opacity(0.55))
             if let projection, !projection.projectionPoints.isEmpty {
                 DashboardFreedomProjectionChart(
                     projection: projection,
@@ -902,53 +528,9 @@ struct DashboardFreedomSection: View {
                 )
                 .id("dashboard-freedom-projection")
                 .padding(.top, 22)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    dismissKeyboard()
-                }
             }
         }
-        .onAppear {
-            syncParameterTexts()
-        }
-        .onChange(of: monthlyExpense) { _, newValue in
-            if focusedField != .monthlyExpense {
-                monthlyExpenseText = formatCurrencyInput(newValue)
-            }
-        }
-        .onChange(of: monthlySalary) { _, newValue in
-            if focusedField != .monthlySalary {
-                monthlySalaryText = formatCurrencyInput(newValue)
-            }
-        }
-        .onChange(of: inflationRate) { _, newValue in
-            if focusedField != .inflationRate {
-                inflationRateText = formatPercentInput(newValue)
-            }
-        }
-        .onChange(of: annualReturnRate) { _, newValue in
-            if focusedField != .annualReturnRate {
-                annualReturnRateText = formatPercentInput(newValue)
-            }
-        }
-        .onChange(of: focusedField) { oldValue, _ in
-            if let oldValue {
-                commitField(oldValue)
-            }
-        }
-        .onChange(of: keyboardDismissSignal) { _, _ in
-            dismissKeyboard()
-        }
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                Spacer()
-                Button(AppLocalization.string("完成")) {
-                    dismissKeyboard()
-                }
-                .font(AppTypography.rowTitle)
-                .foregroundStyle(AssetTheme.gold)
-            }
-        }
+        .sheet(isPresented: $showsParameters) { parameterSheet }
         .sheet(isPresented: $showsAlgorithmExplanation) {
             DashboardFreedomAlgorithmSheet()
                 .presentationDetents([.medium, .large])
@@ -974,146 +556,76 @@ struct DashboardFreedomSection: View {
         #endif
     }
 
-    private func parameterInputField(
-        title: String,
-        systemImage: String,
-        text: Binding<String>,
-        field: FreedomParameterField,
-        suffix: String? = nil
-    ) -> some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(AssetTheme.textSecondary)
-                .frame(height: 24)
+    private func parse(_ text: String) -> Double? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "%", with: "")
+            .replacingOccurrences(of: ",", with: "")
+        guard let value = Double(input), value.isFinite else { return nil }
+        return value
+    }
 
-            Text(title)
-                .font(.system(size: 10.5, weight: .medium, design: .default))
-                .foregroundStyle(AssetTheme.textSecondary)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .minimumScaleFactor(0.74)
-                .frame(height: 26, alignment: .top)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    dismissKeyboard()
+    private var parameterSheet: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    parameterRow(AppLocalization.string("月开销"), text: $monthlyExpenseText, unit: "¥")
+                    parameterRow(AppLocalization.string("月薪"), text: $monthlySalaryText, unit: "¥")
+                    parameterRow(AppLocalization.string("通胀率"), text: $inflationRateText, unit: "%")
+                    parameterRow(AppLocalization.string("年化收益"), text: $annualReturnRateText, unit: "%")
                 }
-
-            HStack(spacing: 3) {
-                TextField(AppLocalization.string("输入"), text: text)
-                    .font(.system(size: 13.5, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(AssetTheme.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .keyboardType(.decimalPad)
-                    .focused($focusedField, equals: field)
-                    .submitLabel(.done)
-                    .frame(maxWidth: 62)
-                    .onSubmit {
-                        commitField(field)
-                        focusedField = nil
+                Toggle(AppLocalization.string("根据当前资产计算"), isOn: $includeCurrentAssets)
+            }
+            .scrollContentBackground(.hidden)
+            .background(AssetTheme.pageGradient.ignoresSafeArea())
+            .navigationTitle(AppLocalization.string("调整参数"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(AppLocalization.string("取消")) { showsParameters = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(AppLocalization.string("完成")) {
+                        guard let expense = parse(monthlyExpenseText), let salary = parse(monthlySalaryText),
+                              let inflation = parse(inflationRateText), let annual = parse(annualReturnRateText) else { return }
+                        if monthlyExpenseText != monthlyExpense.compactInput { monthlyExpense = max(1000, expense) }
+                        if monthlySalaryText != monthlySalary.compactInput { monthlySalary = max(0, salary) }
+                        if inflationRateText != (inflationRate * 100).compactInput {
+                            inflationRate = min(max(inflation / 100, 0), 0.2)
+                        }
+                        if annualReturnRateText != (annualReturnRate * 100).compactInput {
+                            annualReturnRate = min(max(annual / 100, -0.99), 1)
+                        }
+                        usesCurrentAssets = includeCurrentAssets
+                        showsParameters = false
                     }
-
-                if let suffix {
-                    Text(suffix)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AssetTheme.textSecondary)
+                    .disabled([monthlyExpenseText, monthlySalaryText, inflationRateText, annualReturnRateText]
+                        .contains { parse($0) == nil })
                 }
             }
         }
-        .frame(maxWidth: .infinity)
-        .contentShape(Rectangle())
-        .overlay(alignment: .bottom) {
-            if focusedField == field {
-                Capsule()
-                    .fill(AssetTheme.gold)
-                    .frame(width: 34, height: 2)
-                    .offset(y: 7)
+        .tint(AssetTheme.goldSoft)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func parameterRow(_ title: String, text: Binding<String>, unit: String) -> some View {
+        VStack(alignment: .leading) {
+            HStack {
+                Text(title)
+                Spacer()
+                TextField(title, text: text)
+                    .keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing)
+                    .monospacedDigit()
+                    .frame(maxWidth: 150)
+                Text(unit).foregroundStyle(.secondary)
+            }
+            if parse(text.wrappedValue) == nil {
+                Text(AppLocalization.string("请输入有效数值"))
+                    .font(.caption)
+                    .foregroundStyle(AssetTheme.negative)
             }
         }
-    }
-
-    private var parameterDivider: some View {
-        Rectangle()
-            .fill(AssetTheme.border.opacity(0.42))
-            .frame(width: 1, height: 72)
-            .padding(.top, 18)
-    }
-
-    private func dismissKeyboard() {
-        if let field = focusedField {
-            commitField(field)
-            focusedField = nil
-        }
-        dismissActiveKeyboard()
-    }
-
-    private func syncParameterTexts() {
-        monthlyExpenseText = formatCurrencyInput(monthlyExpense)
-        monthlySalaryText = formatCurrencyInput(monthlySalary)
-        inflationRateText = formatPercentInput(inflationRate)
-        annualReturnRateText = formatPercentInput(annualReturnRate)
-    }
-
-    private func formatCurrencyInput(_ value: Double) -> String {
-        String(Int(value.rounded()))
-    }
-
-    private func formatPercentInput(_ value: Double) -> String {
-        String(format: "%.1f", value * 100)
-    }
-
-    private func commitField(_ field: FreedomParameterField) {
-        switch field {
-        case .monthlyExpense:
-            applyMonthlyExpenseText()
-        case .monthlySalary:
-            applyMonthlySalaryText()
-        case .inflationRate:
-            applyInflationRateText()
-        case .annualReturnRate:
-            applyAnnualReturnRateText()
-        }
-        syncParameterTexts()
-    }
-
-    private func applyMonthlyExpenseText() {
-        let sanitized = monthlyExpenseText
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let value = Double(sanitized), value.isFinite else { return }
-        monthlyExpense = max(1000, value)
-    }
-
-    private func applyInflationRateText() {
-        let sanitized = inflationRateText
-            .replacingOccurrences(of: "%", with: "")
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let percent = Double(sanitized), percent.isFinite else { return }
-        inflationRate = min(max(percent / 100, 0), 0.2)
-    }
-
-    private func applyMonthlySalaryText() {
-        let sanitized = monthlySalaryText
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let value = Double(sanitized), value.isFinite else { return }
-        monthlySalary = max(0, value)
-    }
-
-    private func applyAnnualReturnRateText() {
-        let sanitized = annualReturnRateText
-            .replacingOccurrences(of: "%", with: "")
-            .replacingOccurrences(of: ",", with: "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-
-        guard let percent = Double(sanitized), percent.isFinite else { return }
-        annualReturnRate = min(max(percent / 100, -0.99), 1.0)
     }
 
     private var freedomProgress: Double {
@@ -1128,7 +640,6 @@ struct DashboardFreedomSection: View {
 
     private var yearToDateSurplusRow: some View {
         Button {
-            dismissKeyboard()
             showsYearToDateSurplusDetails = true
         } label: {
             HStack(spacing: 12) {
@@ -1169,7 +680,7 @@ struct DashboardFreedomSection: View {
         guard amountsVisible, let value = projection?.yearToDateAnnualSurplus else {
             return AssetTheme.textSecondary
         }
-        return value >= 0 ? AssetTheme.goldSoft : AssetTheme.negative
+        return value >= 0 ? AssetTheme.positive : AssetTheme.negative
     }
 
     private var statusText: String {
@@ -1182,11 +693,11 @@ struct DashboardFreedomSection: View {
             let years = months / 12
             let remainingMonths = months % 12
             if years > 0, remainingMonths > 0 {
-                return AppLocalization.format("预计还需 %d 年 %d 月", years, remainingMonths)
+                return AppLocalization.format("预计还需 %d 年 %d 个月", years, remainingMonths)
             } else if years > 0 {
-                return AppLocalization.format("预计还需 %d 年", years)
+                return AppLocalization.format("预计还需 %d 年整", years)
             } else {
-                return AppLocalization.format("预计还需 %d 月", remainingMonths)
+                return AppLocalization.format("预计还需 %d 个月", remainingMonths)
             }
         case .unreachable:
             return AppLocalization.string("当前参数不可达")
@@ -1199,7 +710,7 @@ struct DashboardFreedomSection: View {
         case .alreadyFree:
             return AssetTheme.positive
         case .projected:
-            return AssetTheme.goldSoft
+            return AssetTheme.textPrimary
         case .unreachable:
             return AssetTheme.accentOrange
         }
