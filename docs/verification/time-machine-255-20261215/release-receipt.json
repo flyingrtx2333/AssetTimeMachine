@@ -1,0 +1,63 @@
+{
+  "platform": "iOS",
+  "appId": "6764277773",
+  "bundleId": "com.flyingrtx.AssetTimeMachine",
+  "marketingVersion": "1.15",
+  "buildNumber": "255",
+  "buildId": "03bba4ee-f96c-460a-9408-2a94860c4bdb",
+  "deliveryUuid": "03bba4ee-f96c-460a-9408-2a94860c4bdb",
+  "sourceRevision": "ff358ed9b788cd376c38acd354e475132063f0d0",
+  "artifactMatch": {
+    "build": "255",
+    "version": "1.15",
+    "bundleID": "com.flyingrtx.AssetTimeMachine",
+    "sourceRevisionProvidedByClient": "ff358ed9b788cd376c38acd354e475132063f0d0",
+    "buildUploadID": "03bba4ee-f96c-460a-9408-2a94860c4bdb",
+    "serverAssetID": "5f5a09a4-1bed-4707-a13d-cc647f781a6c",
+    "localIPABytes": 17440636,
+    "serverIPABytes": 17440636,
+    "localMD5": "e497f5eb2d5e49f95b05080b298b76ec",
+    "serverMD5": "e497f5eb2d5e49f95b05080b298b76ec",
+    "localSHA256": "36d7d59c2cc99b0e1a594bbb6fcfe7055fd822b0db606f141267166e5d1570eb",
+    "serverArtifactMatched": true,
+    "serverDeliveryComplete": true,
+    "checkedAt": "2026-12-15T02:08:22.060936+00:00"
+  },
+  "betaGroup": {
+    "name": "flyingrtx",
+    "isInternalGroup": true,
+    "hasAccessToAllBuilds": true
+  },
+  "buildBetaDetail": {
+    "autoNotifyEnabled": true,
+    "internalBuildState": "IN_BETA_TESTING",
+    "externalBuildState": "READY_FOR_BETA_SUBMISSION"
+  },
+  "localesUpdated": [
+    "en-US",
+    "zh-Hans",
+    "zh-Hant"
+  ],
+  "localizedTestNotes": {
+    "zh-Hans": "时光机焕新。拖动曲线或点选日历，顶部同步显示当天的总资产、净资产和负债。开启黄金曲线可查看等值克数。支持一键切换六个时间范围，点击日期旁的关闭按钮可回到最新记录。",
+    "zh-Hant": "時光機全新改版。拖動曲線或點選日曆，頂端同步顯示當天的總資產、淨資產和負債。開啟黃金曲線可查看等值克數。支援一鍵切換六個時間範圍，點選日期旁的關閉按鈕即可回到最新紀錄。",
+    "en-US": "Drag across the chart or tap a calendar day to see assets, net worth and liabilities for that date. Turn on Gold to see the equivalent weight in grams. Switch between six time ranges or tap the close button next to the date to return to the latest record."
+  },
+  "checkedAt": "2026-12-15T02:10:21.749353+00:00",
+  "signatureChecks": [
+    {
+      "bundle": "com.flyingrtx.AssetTimeMachine",
+      "uuids": [
+        "48955A95-33CD-30DD-8D0C-0F152446B21E"
+      ],
+      "distributionSignatureVerified": true
+    },
+    {
+      "bundle": "com.flyingrtx.AssetTimeMachine.Widgets",
+      "uuids": [
+        "4FB4D9FD-0B07-3585-8AFD-54A1688A6B9A"
+      ],
+      "distributionSignatureVerified": true
+    }
+  ]
+}
