@@ -1,6 +1,8 @@
 # Historical TestFlight & Operational Release Log
 
-> Archived from root `AGENTS.md` (Builds 152–252). Latest active releases remain in root `AGENTS.md`.
+> Archived from root `AGENTS.md` (Builds 152–253). Latest active releases remain in root `AGENTS.md`.
+
+- Previous iOS TestFlight (2026-12-14): `1.15 (253)`, Delivery UUID `9850e7ea-4c17-4b39-a4dd-72d87ba1a6fd`, source `dbd55e02e70d7c829c0edb36e60bc3e048ad6462`. `VALID` / `IN_BETA_TESTING` (`flyingrtx`), IPA size `17419804` & MD5 `43cae6ceea4523b74af48852f6a2ae30` matched, 3 localized notes verified. Archive: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/TestFlight-1.15-253`.
 
 - Previous native Mac internal TestFlight release (2026-12-14): `1.15` build `252` for the separate macOS record `6842266199` (`com.flyingrtx.AssetTimeMachine.mac`). Delivery UUID `19f50db9-2f3c-4ba2-bbe8-bcb27a590e63` and clean source revision `54cfe80e0c0f589a87aae83f1238623e89cc8298`. Redesigns the native Mac Home and Time Machine pages around a full-bleed cinema canvas, shared interactive area chart, bidirectional champagne-gold Donut inspector, macOS 26 Liquid Glass floating controls, and a dedicated full-stage change calendar mode. Apple reported `BUILD-STATUS: VALID`, `INTERNAL_ONLY`, and `IN_BETA_TESTING`. The signed universal `.pkg` matched Apple's file size (`21949825`) and MD5 (`FB4E35E7EB0CE3652AAE640E950EF60C`). The `flyingrtx` internal group membership and all three localized TestFlight notes were read back. Requires macOS 15.0. Installation from TestFlight has not been verified. Archive, package and receipt: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/Mac-TestFlight-1.15-252`.
 
