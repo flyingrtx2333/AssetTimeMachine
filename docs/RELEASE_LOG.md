@@ -1,6 +1,8 @@
 # Historical TestFlight & Operational Release Log
 
-> Archived from root `AGENTS.md` (Builds 152–253). Latest active releases remain in root `AGENTS.md`.
+> Archived from root `AGENTS.md` (Builds 152–254). Latest active releases remain in root `AGENTS.md`.
+
+- Previous iOS TestFlight (2026-12-15): `1.15 (254)`, Delivery UUID `586e1bf8-de61-4662-ad8f-76f8e11b3fe6`, source `f9dfe8b9e7817932840fa1eecee1ee3ebce2cb7b`. `BUILD-STATUS: VALID` / `IN_BETA_TESTING` (`flyingrtx`), IPA size `17435014` & MD5 `d53a4c6cbe86654e3a9cf6f1ab517b98` matched, 3 localized notes verified. Archive: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/TestFlight-1.15-254`.
 
 - Previous iOS TestFlight (2026-12-14): `1.15 (253)`, Delivery UUID `9850e7ea-4c17-4b39-a4dd-72d87ba1a6fd`, source `dbd55e02e70d7c829c0edb36e60bc3e048ad6462`. `VALID` / `IN_BETA_TESTING` (`flyingrtx`), IPA size `17419804` & MD5 `43cae6ceea4523b74af48852f6a2ae30` matched, 3 localized notes verified. Archive: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/TestFlight-1.15-253`.
 
