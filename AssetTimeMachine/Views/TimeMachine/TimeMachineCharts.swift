@@ -470,13 +470,6 @@ private struct TimeMachineUnifiedTrendSeries: Identifiable {
     let points: [TimeMachineUnifiedTrendPoint]
 }
 
-private struct TimeMachineUnifiedTrendSelectionItem: Identifiable {
-    let id: String
-    let title: String
-    let value: String
-    let color: Color
-}
-
 enum TimeMachineGoldTrend {
     static let id = "gold_equivalent"
     struct Observation: Identifiable {
@@ -690,43 +683,6 @@ struct TimeMachineHeroTrendCard: View {
         return nearestChartPoint(points, to: selectedDate, date: \.date) ?? latestPoint
     }
 
-    private var canOpenSelectedRecord: Bool {
-        hasRecord?(selectedPoint.date) ?? false
-    }
-
-    private var selectedSeriesItems: [TimeMachineUnifiedTrendSelectionItem] {
-        guard selectedDate != nil else { return [] }
-        let assetSeriesIDs = Set(TimeMachineAssetSeries.allCases.map(\.id))
-        var items: [TimeMachineUnifiedTrendSelectionItem] = activeSeries.compactMap { series in
-            guard assetSeriesIDs.contains(series.id) else { return nil }
-            guard let point = selectedPlotPoint(for: series) else { return nil }
-            return TimeMachineUnifiedTrendSelectionItem(
-                id: series.id,
-                title: series.title,
-                value: selectedValueText(for: point, scale: series.scale),
-                color: series.color
-            )
-        }
-        if showsLiabilityBand {
-            items.append(TimeMachineUnifiedTrendSelectionItem(
-                id: TimeMachineAssetSeries.liabilities.id,
-                title: AppLocalization.string("负债"),
-                value: amountsVisible ? selectedPoint.liabilities.currencyString(code: "CNY") : "••••••",
-                color: AssetTheme.negative
-            ))
-        }
-        if visibleSeriesIDs.contains(TimeMachineGoldTrend.id) {
-            let value = TimeMachineGoldTrend.grams(in: selectedPoint).map {
-                selectedValueText(for: .init(date: selectedPoint.date, plotValue: 0, displayValue: $0), scale: .goldQuantity)
-            } ?? "—"
-            items.append(TimeMachineUnifiedTrendSelectionItem(
-                id: TimeMachineGoldTrend.id, title: AppLocalization.string("黄金"), value: value, color: AssetTheme.accentBlue
-            ))
-        }
-
-        return items
-    }
-
     private static func makeDateDomain(from points: [TimeMachineTrendPoint]) -> ClosedRange<Date> {
         guard let firstDate = points.first?.date,
               let lastDate = points.last?.date else {
@@ -740,7 +696,7 @@ struct TimeMachineHeroTrendCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            heroSummary.padding(.bottom, 10)
+            heroSummary.padding(.bottom, 12)
 
             ZStack {
                 TimeMachineStaticHeroPlot(identity: plotID, displayPoints: displayPoints,
@@ -780,69 +736,30 @@ struct TimeMachineHeroTrendCard: View {
                     .allowsHitTesting(false)
                 }
             }
+            TimeMachineRangeStrip(selectedRange: $selectedRange)
             seriesToggleRow
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var heroSummary: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 0) {
-                Text(AppLocalization.string("主资产"))
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(AssetTheme.textSecondary)
-                Spacer(minLength: 8)
-                Button(action: onToggleAmounts) {
-                    Image(systemName: amountsVisible ? "eye" : "eye.slash")
-                        .frame(width: 44, height: 44)
+        let point = selectedPoint
+        return TimeMachineReadout(
+            point: point, amountsVisible: amountsVisible,
+            showsGold: visibleSeriesIDs.contains(TimeMachineGoldTrend.id),
+            isProbing: selectedDate != nil, canGenerateVideo: canGenerateVideo,
+            onToggleAmounts: onToggleAmounts, onGenerateVideo: onGenerateVideo,
+            onReset: { selectedDate = nil },
+            onStep: { direction in
+                guard let index = points.firstIndex(where: { $0.date == point.date }) else { return }
+                switch direction {
+                case .increment: selectedDate = points[min(index + 1, points.count - 1)].date
+                case .decrement: selectedDate = points[max(index - 1, 0)].date
+                @unknown default: break
                 }
-                .accessibilityLabel(AppLocalization.string(amountsVisible ? "隐藏资产金额" : "显示资产金额"))
-                Button(action: onGenerateVideo) {
-                    Image(systemName: "square.and.arrow.up")
-                        .frame(width: 44, height: 44)
-                }
-                .disabled(!canGenerateVideo)
-                .accessibilityLabel(AppLocalization.string("导出视频"))
-                TimeMachineRangeSelector(selectedRange: $selectedRange)
-            }
-            .buttonStyle(.plain)
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(AssetTheme.textSecondary)
-
-            VStack(alignment: .leading, spacing: 6) {
-                Text(amountsVisible ? selectedPoint.mainAssets.currencyString(code: "CNY") : "••••••")
-                    .font(.system(size: 33, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(AssetTheme.goldSoft)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.62)
-                HStack {
-                    Text(AppLocalization.string("净资产") + " "
-                         + (amountsVisible ? selectedPoint.netAssets.currencyString(code: "CNY") : "••••••"))
-                    Spacer(minLength: 8)
-                    Text(selectedPoint.date.formatted(.dateTime.year().month(.twoDigits).day(.twoDigits)
-                        .locale(AppLocalization.currentLocale)))
-                        .accessibilityLabel(AppLocalization.string("选择历史日期"))
-                        .accessibilityValue(selectedPoint.date.longDateString)
-                        .accessibilityAdjustableAction { direction in
-                            guard let index = points.firstIndex(where: { $0.date == selectedPoint.date }) else { return }
-                            switch direction {
-                            case .increment: selectedDate = points[min(index + 1, points.count - 1)].date
-                            case .decrement: selectedDate = points[max(index - 1, 0)].date
-                            @unknown default: break
-                            }
-                        }
-                }
-                .font(.caption.weight(.medium))
-                .foregroundStyle(AssetTheme.textSecondary)
-                .monospacedDigit()
-            }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if canOpenSelectedRecord { onOpenRecord?(selectedPoint.date) }
-            }
-            .accessibilityHint(canOpenSelectedRecord ? AppLocalization.string("查看当日记录") : "")
-        }
+            },
+            onOpenRecord: hasRecord?(point.date) == true ? { onOpenRecord?(point.date) } : nil
+        )
     }
 
     private func assetAxisLabel(_ amount: Double) -> String {
@@ -869,7 +786,7 @@ struct TimeMachineHeroTrendCard: View {
             return amountsVisible ? point.displayValue.currencyString(code: "CNY") : "••••••"
         case .goldQuantity:
             return amountsVisible
-                ? point.displayValue.formatted(.number.locale(AppLocalization.currentLocale).precision(.fractionLength(0...4))) + " g"
+                ? point.displayValue.timeMachineGoldText
                 : "••••••"
         }
     }
@@ -896,58 +813,20 @@ struct TimeMachineHeroTrendCard: View {
                     Path { path in
                         path.move(to: CGPoint(x: x, y: frame.minY))
                         path.addLine(to: CGPoint(x: x, y: frame.maxY))
-                    }.stroke(AssetTheme.gold.opacity(0.72), lineWidth: 1)
+                    }.stroke(AssetTheme.gold.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 ForEach(activeSeries) { series in
                     if let point = selectedPlotPoint(for: series),
                        let px = proxy.position(forX: point.date), let py = proxy.position(forY: point.plotValue) {
-                        Circle().fill(series.color).frame(width: selectedDate == nil ? 6 : 8, height: selectedDate == nil ? 6 : 8)
+                        Circle().fill(series.color)
+                            .frame(width: 7, height: 7)
+                            .background(Circle().fill(series.color.opacity(0.18)).frame(width: 15, height: 15))
+                            .overlay(Circle().stroke(AssetTheme.background, lineWidth: selectedDate == nil ? 0 : 1.5))
                             .position(x: frame.minX + px, y: frame.minY + py)
                     }
                 }
-                if selectedDate != nil && !selectedSeriesItems.isEmpty {
-                    let width: CGFloat = AppLocalization.currentLanguage == .english ? 198 : 174
-                    selectedValuePopover
-                        .offset(x: min(max(0, x > frame.midX ? x - width - 8 : x + 8), max(0, geometry.size.width - width)),
-                                y: frame.minY + 6)
-                }
             }
         }
-    }
-
-    private var selectedValuePopover: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(selectedSeriesItems) { item in
-                HStack(spacing: 7) {
-                    Circle()
-                        .fill(item.color)
-                        .frame(width: 6, height: 6)
-
-                    Text(item.title)
-                        .font(.system(size: 10.5, weight: .medium, design: .default))
-                        .foregroundStyle(AssetTheme.textSecondary)
-                        .lineLimit(1)
-
-                    Spacer(minLength: 5)
-
-                    Text(item.value)
-                        .font(.system(size: 10.5, weight: .semibold, design: .default))
-                        .monospacedDigit()
-                        .foregroundStyle(AssetTheme.textPrimary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.72)
-                }
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .frame(width: AppLocalization.currentLanguage == .english ? 198 : 174)
-        .background(AssetTheme.surfaceRaised.opacity(0.98), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .stroke(AssetTheme.border.opacity(0.9), lineWidth: 0.8)
-        )
-        .shadow(color: AssetTheme.cardShadow, radius: 10, y: 4)
     }
 
     private var seriesToggleRow: some View {
@@ -964,7 +843,7 @@ struct TimeMachineHeroTrendCard: View {
                 Text(AppLocalization.string("暂无黄金折算数据"))
                     .font(.system(size: 10.5)).foregroundStyle(AssetTheme.textSecondary)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxWidth: .infinity)
     }
 
     @ViewBuilder
@@ -1016,8 +895,8 @@ private struct TimeMachineStaticHeroPlot: View, Equatable {
                             .foregroundStyle(
                                 LinearGradient(
                                     colors: [
-                                        AssetTheme.negative.opacity(0.06),
-                                        AssetTheme.negative.opacity(0.20)
+                                        AssetTheme.negative.opacity(0.025),
+                                        AssetTheme.negative.opacity(0.14)
                                     ],
                                     startPoint: .bottom,
                                     endPoint: .top
@@ -1052,13 +931,10 @@ private struct TimeMachineStaticHeroPlot: View, Equatable {
                     domain: activeSeries.map(\.id),
                     range: activeSeries.map(\.color)
                 )
-                .frame(height: 250)
+                .frame(height: 198)
                 .chartXScale(domain: dateDomain)
                 .chartYScale(domain: valueDomain)
                 .chartXAxis {
-                    AxisMarks(values: .automatic(desiredCount: 32)) { _ in
-                        AxisTick(length: 3).foregroundStyle(AssetTheme.chartTick.opacity(0.55))
-                    }
                     AxisMarks(values: axisDates) { value in
                         AxisGridLine(stroke: StrokeStyle(lineWidth: 0.75, dash: [2, 5]))
                             .foregroundStyle(AssetTheme.chartGrid.opacity(0.78))
@@ -1127,9 +1003,9 @@ private struct TimeMachineUnifiedLegendButton: View {
                     .lineLimit(1)
             }
             .foregroundStyle(isVisible ? AssetTheme.textPrimary : AssetTheme.textSecondary)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 5)
-            .background(Capsule().fill(isVisible ? AssetTheme.textSecondary.opacity(0.09) : .clear))
+            .padding(.horizontal, AppLocalization.currentLanguage == .english ? 5 : 8)
+            .padding(.vertical, 6)
+            .background(Capsule().fill(isVisible ? color.opacity(0.105) : .clear))
             .overlay(Capsule().strokeBorder(AssetTheme.border, lineWidth: isVisible ? 0 : 1))
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
@@ -1355,36 +1231,33 @@ struct TimeMachineMonthlySurplusCard: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            HStack(alignment: .center, spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
                 Text(AppLocalization.string("结余"))
-                    .font(.system(size: 19, weight: .bold, design: .default))
+                    .font(.headline)
                     .foregroundStyle(AssetTheme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-
                 Spacer(minLength: 8)
-
-                HStack(spacing: 6) {
-                    Text(currentSurplusPeriodText)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(AssetTheme.textSecondary)
-
-                    Text(amountsVisible ? currentSurplusText : "••••")
-                        .font(.system(size: 14, weight: .semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(currentSurplusColor)
+                Picker(AppLocalization.string("结余周期"), selection: $selectedGranularity) {
+                    ForEach(SurplusGranularity.allCases) { granularity in
+                        Text(granularity.shortTitle).tag(granularity)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .frame(width: AppLocalization.currentLanguage == .english ? 144 : 110)
+                .disabled(points.isEmpty || annualPoints.isEmpty)
             }
-
-            Picker(AppLocalization.string("结余周期"), selection: $selectedGranularity) {
-                ForEach(SurplusGranularity.allCases) { granularity in
-                    Text(granularity.shortTitle).tag(granularity)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(currentSurplusPeriodText)
+                    .font(.subheadline)
+                    .foregroundStyle(AssetTheme.textSecondary)
+                Spacer(minLength: 0)
+                Text(amountsVisible ? currentSurplusText : "••••")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(amountsVisible ? currentSurplusColor : AssetTheme.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
-            .pickerStyle(.segmented)
-            .frame(width: 110)
-            .disabled(points.isEmpty || annualPoints.isEmpty)
         }
     }
 
@@ -1444,8 +1317,10 @@ struct TimeMachineMonthlySurplusCard: View {
                         BarMark(
                             x: .value(AppLocalization.string("月份"), point.monthStart),
                             yStart: .value(AppLocalization.string("零线"), normalized(0, in: leftDomain)),
-                            yEnd: .value(AppLocalization.string("月结余"), normalized(point.surplus, in: leftDomain))
+                            yEnd: .value(AppLocalization.string("月结余"), normalized(point.surplus, in: leftDomain)),
+                            width: .fixed(min(26, chartWidth / CGFloat(displayPoints.count) * 0.55))
                         )
+                        .cornerRadius(3)
                         .foregroundStyle(surplusBarColor(for: point.surplus).opacity(selectedPoint?.id == point.id ? 1 : 0.84))
                     }
 
@@ -1601,6 +1476,7 @@ struct TimeMachineAnnualSurplusCard: View {
                             yEnd: .value(AppLocalization.string("年结余"), normalized(point.surplus, in: domain)),
                             width: .fixed(barWidth)
                         )
+                        .cornerRadius(3)
                         .foregroundStyle((point.surplus >= 0 ? AssetTheme.positive : AssetTheme.negative).opacity(selectedPoint?.id == point.id ? 1 : 0.84))
                     }
 

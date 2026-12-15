@@ -809,8 +809,8 @@ struct TimeMachineView: View {
                                 )
                             }
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 8)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 4)
                         .padding(.bottom, TabScrollLayout.bottomPadding)
                     }
                     .onScrollPhaseChange { _, newPhase in
