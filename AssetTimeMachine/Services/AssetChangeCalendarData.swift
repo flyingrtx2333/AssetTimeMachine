@@ -151,8 +151,8 @@ enum AssetChangeCellPresentation {
     }
 
     static func leadingWeek(for selectedWeek: Int, totalWeeks: Int, availableWidth: CGFloat,
-                            recordedWeeks: ClosedRange<Int>? = nil) -> Int {
-        let columns = max(1, Int((max(0, availableWidth) + gap) / (width + gap)))
+                            recordedWeeks: ClosedRange<Int>? = nil, gap: CGFloat = gap) -> Int {
+        let columns = max(1, Int(floor((max(0, availableWidth) + gap) / (width + gap))))
         let first = min(selectedWeek, recordedWeeks?.lowerBound ?? 0)
         let last = max(selectedWeek, recordedWeeks?.upperBound ?? totalWeeks - 1)
         let leading = min(max(first, selectedWeek - columns / 2), max(first, last - columns + 1))
