@@ -203,7 +203,7 @@ private struct NativeAssetChangeGrid: View, Equatable {
             let columns = max(1, floor((available + gap) / (AssetChangeCellPresentation.width + gap)))
             let cellWidth = max(1, (available - (columns - 1) * gap) / columns)
             let leadingWeek = AssetChangeCellPresentation.leadingWeek(for: focusedWeek,
-                totalWeeks: data.weeks, availableWidth: available, recordedWeeks: data.recordedWeeks)
+                totalWeeks: data.weeks, availableWidth: available, recordedWeeks: data.recordedWeeks, gap: gap)
             let lastRecordedWeek = data.recordedWeeks?.upperBound ?? (data.weeks - 1)
             HStack(alignment: .top, spacing: 6) {
                 VStack(spacing: gap) {
@@ -245,6 +245,7 @@ private struct NativeAssetChangeGrid: View, Equatable {
                     .contentMargins(.horizontal, 0, for: .scrollContent)
                     .scrollTargetBehavior(.viewAligned)
                     .onAppear { reader.scrollTo(leadingWeek, anchor: .leading) }
+                    .onChange(of: data.id) { _, _ in reader.scrollTo(leadingWeek, anchor: .leading) }
                     .onChange(of: data.year) { _, _ in reader.scrollTo(leadingWeek, anchor: .leading) }
                     .onChange(of: leadingWeek) { _, week in reader.scrollTo(week, anchor: .leading) }
                     .onChange(of: cellWidth) { _, _ in reader.scrollTo(leadingWeek, anchor: .leading) }
