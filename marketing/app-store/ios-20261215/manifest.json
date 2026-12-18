@@ -1,0 +1,146 @@
+[
+  {
+    "file": "posters/zh-Hans/01-overview.png",
+    "bytes": 2075184,
+    "md5": "fdb3bbdf8eb14288dd1f08a71aa1d47e",
+    "sha256": "31333d24940ca51010883955de645b5b283efdce44d94654e881c04e35bc72fe",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/02-records.png",
+    "bytes": 2462858,
+    "md5": "e1c03df2840cdbe3ffd232d55e3ab333",
+    "sha256": "460cd6bc8877d9fc4ec74157511a392f5f94cf9a9672e3d027a2b65940212074",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/03-history.png",
+    "bytes": 2219331,
+    "md5": "c020a116c4a191195557bcc1d0794006",
+    "sha256": "7d2ce6a651904dbd4a9c0642c135c7206b4743caecac7cf96fdc454026b98a4f",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/04-calendar.png",
+    "bytes": 1508188,
+    "md5": "c440ff9131f76f2a7fd837949f5f291e",
+    "sha256": "f233c2502cee48e723b049eab2c01e4b0f473e24688e2704992921d0bb82c740",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/05-freedom.png",
+    "bytes": 2502429,
+    "md5": "2ea16ae24b4b2230cf4b270e4d37eed7",
+    "sha256": "d056d1636b25a8bcaa03658234e8b41a554fed293379ff4ddcb780727b4f644e",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/06-gold.png",
+    "bytes": 2275716,
+    "md5": "879ce3e6f186bf17fd373347ed376744",
+    "sha256": "f512df4285819fbb5cb09d23fff283d8b8de11ac59278c70d1061d7473a550dc",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/07-backtest.png",
+    "bytes": 1505645,
+    "md5": "05b00d001a81e72167f69f763433a411",
+    "sha256": "bbd165648598c8476375e21a50777c6c7c319a92a454d62732e136d8194bc080",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/zh-Hans/08-privacy.png",
+    "bytes": 1525492,
+    "md5": "390af679d0b784ab45c1a28234868b44",
+    "sha256": "687d6e7910367fc447dede3b1254cfe1919678c75c50f2f85abf3bfda4ae597a",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/01-overview.png",
+    "bytes": 2133922,
+    "md5": "ab38790c93159e4c36d77b170f8b2d11",
+    "sha256": "ed7a62050ae39e32a434798c0c90e7c105d6fb55213d6d14b8212e6d6d4edb8a",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/02-records.png",
+    "bytes": 2523015,
+    "md5": "456d45d41af336b1c23f495df5be4f55",
+    "sha256": "7e319e886ac7c013da98a87a646d8e1b767e09c92b8015424f6d664f41605949",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/03-history.png",
+    "bytes": 2279611,
+    "md5": "2892383a39d612ceee6f62111cac3445",
+    "sha256": "ec72f9ed2f3951107b4a58e681aa3e36a9e13447806c05c099c3033fa80c84db",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/04-calendar.png",
+    "bytes": 1517649,
+    "md5": "acbb67eb1ca08ef4c28956690d2a78c4",
+    "sha256": "61895aedf499fb453a3a60d82ab3c4ce73703d3da62d4f97633b4250a5752a81",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/05-freedom.png",
+    "bytes": 2550532,
+    "md5": "c8564ddef26cd3b04cbfe4e2126e673c",
+    "sha256": "83977c5431350e5d8dc960b5e275a239739900b3a0de2c1a66d3eb12b4f6dfef",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/06-gold.png",
+    "bytes": 2315556,
+    "md5": "277f4b2177ce082a7796b094f1b80efe",
+    "sha256": "780d66971c753150d16fadf3575d732402a56c72e5d7c6c4c9093a636c76bc4d",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/07-backtest.png",
+    "bytes": 1543743,
+    "md5": "752997c7c03a2e19b1e6669226c7896f",
+    "sha256": "62eda30a3be67d77c59969fd644b413ebab8376f4ac8ff41eeadc140dc967dcb",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  },
+  {
+    "file": "posters/en-US/08-privacy.png",
+    "bytes": 1556359,
+    "md5": "e2cfe918f0e93e95851299019461f0fd",
+    "sha256": "731eb618f7f2cec2b0501aa61f16785c1eeda0dc249d7c709c89d9281c05612d",
+    "width": 1320,
+    "height": 2868,
+    "alpha": false
+  }
+]

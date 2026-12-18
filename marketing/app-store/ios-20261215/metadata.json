@@ -1,0 +1,23 @@
+{
+  "version": "1.15",
+  "build": "254",
+  "buildID": "586e1bf8-de61-4662-ad8f-76f8e11b3fe6",
+  "localizations": {
+    "zh-Hans": {
+      "name": "资产时光机",
+      "subtitle": "记录资产与负债，回看净资产变化",
+      "promotionalText": "上个月的今天，你有多少净资产？在曲线上选一天，看当时的资产、负债和每日变化。也可以打开黄金曲线，看看同一份资产能换多少克黄金。",
+      "description": "从今天的余额开始，记下自己的资产和负债。以后再打开时光机，就能回看每一天的净资产。\n\n钱放在哪里\n把活期、存款、基金、股票、黄金等账户放在一起，单独记下信用卡和贷款。首页展示总资产走势，点开分布明细，可以查看每个账户的金额和占比。\n\n哪一天发生了变化\n按日期保存记录，也可以补记过去的余额。在曲线上选一天，对照当时的总资产、净资产和负债，再从日历查看比前一天多了多少或少了多少。\n\n换个尺度看资产\n开启黄金曲线，按对应日期的金价把资产换算成克数，和金额走势放在一起看。\n\n离财务自由还有多远\n调整收入、支出、预期收益率和通胀率，看看在不同假设下，被动收入预计何时能覆盖开销。\n\n回看历史表现\n使用配置回测、定投回测和策略库，比较不同方案的历史收益和回撤。测算基于假设，历史表现不代表未来收益。\n\n记录由你保管\n数据可保存在本地，支持导出备份，也可以登录后开启云同步。在公共场合，轻点眼睛图标即可隐藏金额。",
+      "keywords": "财富曲线,快照,存款,信用卡,结余,财务自由,黄金,定投,回测,配置,记账日历",
+      "whatsNew": "首页重新设计，切换 7 日、30 日、3 个月、1 年或全部历史，查看总资产走势。\n\n点开资产分布明细，查看每个账户的金额和占比。\n\n财务自由测算支持一次调整多项参数，统一保存或取消。"
+    },
+    "en-US": {
+      "name": "Asset Time Machine",
+      "subtitle": "Track your net worth over time",
+      "promotionalText": "What was your net worth a month ago? Pick a date to see your assets, debts and daily change. Switch on the gold chart to see what your assets were worth in grams.",
+      "description": "Start with the balances you have today. As you add more snapshots, you can go back to any recorded date and see how your net worth has changed.\n\nSee where your money is\nTrack savings, funds, stocks and gold alongside credit cards and loans. Open the allocation breakdown to see each account’s balance and share of your total assets.\n\nGo back to a specific day\nSave a snapshot today or fill in an earlier balance. Pick a date on the chart to see your total assets, net worth and debts. The calendar shows how much your net worth rose or fell each day.\n\nMeasure your assets in gold\nTurn on the gold line to see how many grams your assets were worth at each day’s gold price.\n\nPlan for financial independence\nAdjust income, expenses, expected returns and inflation to estimate when passive income could cover your expenses.\n\nCompare historical results\nExplore the strategy library and backtest allocations or recurring investments. Compare historical returns and drawdowns. Projections depend on your assumptions. Past performance does not guarantee future results.\n\nKeep your records private\nStore records locally, export a backup or sign in to enable cloud sync. Tap the eye icon to hide amounts in public.",
+      "keywords": "assets,debts,savings,balances,finance,portfolio,allocation,gold,backtest,wealth,calendar,tracker",
+      "whatsNew": "Explore your total assets on the redesigned home screen. Switch between 7 days, 30 days, 3 months, 1 year and your full history.\n\nOpen the allocation breakdown to see each account’s balance and percentage.\n\nEdit multiple financial independence assumptions together and save or cancel in one step."
+    }
+  }
+}
