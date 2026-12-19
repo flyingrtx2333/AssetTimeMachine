@@ -62,13 +62,27 @@ struct NativeHomeView: View {
     private var freedom: Double { monthlyExpense > 0 ? max(0, monthlyPassiveIncome / monthlyExpense) : 0 }
 
     private var previousComparison: NativeTimeMachineComparison {
-        guard let activeSummary,
-              let fullIndex = history.summaries.firstIndex(where: { $0.id == activeSummary.id }),
-              fullIndex > 0 else {
+        let summaries = history.summaries
+        guard !summaries.isEmpty else {
             return NativeTimeMachineComparison(current: nil, baseline: nil)
         }
-        let prev = history.summaries[fullIndex - 1]
-        return NativeTimeMachineComparison(current: activeNet, baseline: prev.totalAssets - prev.totalLiabilities)
+        let fullIndex: Int
+        if let hoveredTrendIndex {
+            let visibleCount = min(summaries.count, [7, 30, 365, Int.max][range])
+            let start = summaries.count - visibleCount
+            fullIndex = start + hoveredTrendIndex
+        } else {
+            fullIndex = summaries.count - 1
+        }
+        guard summaries.indices.contains(fullIndex), fullIndex > 0 else {
+            return NativeTimeMachineComparison(current: nil, baseline: nil)
+        }
+        let current = summaries[fullIndex]
+        let prev = summaries[fullIndex - 1]
+        return NativeTimeMachineComparison(
+            current: current.totalAssets - current.totalLiabilities,
+            baseline: prev.totalAssets - prev.totalLiabilities
+        )
     }
 
     private var periodComparison: NativeTimeMachineComparison {

@@ -11,6 +11,9 @@ struct NativeAssetChangeCalendar: View {
     private var colorRaw = AssetChangeColorScheme.region.rawValue
     @State private var data: AssetChangeYear?
     @State private var hovered: Date?
+    @State private var builtYear: Int?
+    @State private var builtRevision: Int?
+    @State private var builtDay: Date?
     private var colors: AssetChangeColorScheme { AssetChangeColorScheme(rawValue: colorRaw) ?? .region }
     private var year: Int {
         Calendar.current.component(.year, from: selectedDate ?? summaries.last?.date ?? .now)
@@ -27,11 +30,11 @@ struct NativeAssetChangeCalendar: View {
             if let data { calendar(data) }
             else { Color.clear.frame(height: NativeChangeMatrixStyle.gridHeight + 52) }
         }
-        .onAppear(perform: rebuild)
-        .onChange(of: revision) { _, _ in rebuild() }
-        .onChange(of: year) { _, _ in rebuild() }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in rebuild() }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rebuild() }
+        .onAppear { rebuildIfNeeded() }
+        .onChange(of: revision) { _, _ in rebuildIfNeeded(force: true) }
+        .onChange(of: year) { _, _ in rebuildIfNeeded() }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in rebuildIfNeeded() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in rebuildIfNeeded() }
     }
 
     private func calendar(_ data: AssetChangeYear) -> some View {
@@ -94,7 +97,14 @@ struct NativeAssetChangeCalendar: View {
         guard let previous = day.previousDate, day.change != nil else { return "" }
         return AppLocalization.format("较 %@", previous.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(AppLocalization.currentLocale)))
     }
-    private func rebuild() {
+    private func rebuildIfNeeded(force: Bool = false) {
+        let today = Calendar.current.startOfDay(for: .now)
+        if !force, data != nil, builtYear == year, builtRevision == revision, builtDay == today {
+            return
+        }
+        builtYear = year
+        builtRevision = revision
+        builtDay = today
         data = AssetChangeYear(year: year, summaries: summaries)
         hovered = nil
     }
@@ -319,7 +329,7 @@ private struct NativeAssetChangeCell: View, Equatable {
                         lineWidth: selected ? 1.5 : 1
                     )
                 )
-                .shadow(color: selected ? NativePalette.accent.opacity(0.22) : .clear, radius: 5, y: 1)
+                .modifier(SelectedCellShadow(selected: selected))
                 .frame(width: width, height: NativeChangeMatrixStyle.cellHeight)
         } else if !day.isFuture {
             Circle()
@@ -340,5 +350,16 @@ private struct NativeAssetChangeCell: View, Equatable {
     private var comparison: String {
         guard let previous = day.previousDate, day.change != nil else { return "" }
         return AppLocalization.format("较 %@", previous.formatted(Date.FormatStyle(date: .numeric, time: .omitted).locale(AppLocalization.currentLocale)))
+    }
+}
+
+private struct SelectedCellShadow: ViewModifier {
+    let selected: Bool
+    func body(content: Content) -> some View {
+        if selected {
+            content.shadow(color: NativePalette.accent.opacity(0.22), radius: 5, y: 1)
+        } else {
+            content
+        }
     }
 }

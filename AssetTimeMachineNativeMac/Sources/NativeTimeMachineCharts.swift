@@ -263,6 +263,7 @@ struct NativeEditorialMoney: View {
     let amount: Double
     var heroSize: CGFloat = 46
     let reducedMotion: Bool
+    var animateNumericTransition: Bool = true
 
     private var components: (prefix: String, integer: String, fraction: String) {
         let formatted = money(amount)
@@ -292,7 +293,7 @@ struct NativeEditorialMoney: View {
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.55)
-            .contentTransition(reducedMotion ? .opacity : .numericText())
+            .contentTransition(animateNumericTransition ? (reducedMotion ? .opacity : .numericText()) : .identity)
             .financialPrivacy()
     }
 }
@@ -317,9 +318,6 @@ struct NativeAssetDonut: View {
         self.diameter = diameter
     }
 
-    private var total: Double { slices.reduce(0) { $0 + $1.amount } }
-    private var hoveredSlice: Slice? { slices.first { $0.id == hoveredID } }
-
     private struct ArcSegment: Identifiable {
         let slice: Slice
         let startFraction: CGFloat
@@ -327,21 +325,27 @@ struct NativeAssetDonut: View {
         var id: UUID { slice.id }
     }
 
-    private var segments: [ArcSegment] {
-        guard total > 0 else { return [] }
+    private func makeLayout() -> (total: Double, segments: [ArcSegment]) {
+        let total = slices.reduce(0) { $0 + $1.amount }
+        guard total > 0 else { return (0, []) }
         let positive = slices.filter { $0.amount > 0 }
         let gap: CGFloat = positive.count > 1 ? 0.0085 : 0
         var cursor: CGFloat = 0
-        return positive.map { slice in
+        let segments = positive.map { slice in
             let span = CGFloat(slice.amount / total)
             let start = cursor + gap * 0.5
             let end = max(start + 0.004, cursor + span - gap * 0.5)
             cursor += span
             return ArcSegment(slice: slice, startFraction: start, endFraction: min(1, end))
         }
+        return (total, segments)
     }
 
     var body: some View {
+        let layout = makeLayout()
+        let total = layout.total
+        let segments = layout.segments
+        let hoveredSlice = hoveredID.flatMap { id in slices.first { $0.id == id } }
         ZStack {
             Circle()
                 .stroke((colorScheme == .dark ? Color.white : Color.black).opacity(0.05), lineWidth: 10)
@@ -396,16 +400,18 @@ struct NativeAssetDonut: View {
                 let distance = hypot(dx, dy)
                 let inner = diameter / 2 - 14
                 let outer = diameter / 2 + 10
-                guard distance >= inner, distance <= outer else {
-                    hoveredID = nil
-                    return
+                let nextID: UUID?
+                if distance >= inner, distance <= outer {
+                    var angle = atan2(dy, dx) + .pi / 2
+                    if angle < 0 { angle += 2 * .pi }
+                    let fraction = angle / (2 * .pi)
+                    nextID = segments.first { fraction >= $0.startFraction && fraction <= $0.endFraction }?.id
+                } else {
+                    nextID = nil
                 }
-                var angle = atan2(dy, dx) + .pi / 2
-                if angle < 0 { angle += 2 * .pi }
-                let fraction = angle / (2 * .pi)
-                hoveredID = segments.first { fraction >= $0.startFraction && fraction <= $0.endFraction }?.id
+                if nextID != hoveredID { hoveredID = nextID }
             case .ended:
-                hoveredID = nil
+                if hoveredID != nil { hoveredID = nil }
             }
         }
         .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: hoveredID)
@@ -532,11 +538,21 @@ struct NativeTimeMachineChart: View {
             )
             ZStack(alignment: .topLeading) {
                 if !summaries.isEmpty {
-                    Canvas { graphics, _ in
-                        drawGrid(in: &graphics, plot: plotRect)
-                        drawSeries(in: &graphics, plot: plotRect)
-                        drawAxes(in: &graphics, plot: plotRect)
-                    }
+                    NativeTimeMachineChartCanvas(
+                        revision: revision,
+                        size: geometry.size,
+                        plot: plotRect,
+                        colorScheme: colorScheme,
+                        showsTotalAssets: showsTotalAssets,
+                        goldAxisVisible: goldAxisVisible,
+                        domain: domain,
+                        firstDate: summaries.first?.date,
+                        lastDate: summaries.last?.date,
+                        sampled: sampled,
+                        goldPlot: goldPlot,
+                        goldColor: goldColor
+                    )
+                    .equatable()
                     .allowsHitTesting(false)
 
                     if hovered == nil, let selection, summaries.indices.contains(selection) {
@@ -599,114 +615,6 @@ struct NativeTimeMachineChart: View {
         .accessibilityValue(summaries.last.map {
             AppLocalization.format("总资产 %@，净资产 %@", NativeHomeStyle.amount($0.totalAssets), NativeHomeStyle.amount($0.totalAssets - $0.totalLiabilities))
         } ?? AppLocalization.string("暂无资产记录"))
-    }
-
-    private func drawGrid(in graphics: inout GraphicsContext, plot: CGRect) {
-        let dashStyle = StrokeStyle(lineWidth: 0.5, dash: [2, 5])
-        for tick in 0..<4 {
-            let y = plot.minY + plot.height * CGFloat(tick) / 3
-            var line = Path()
-            line.move(to: CGPoint(x: plot.minX, y: y))
-            line.addLine(to: CGPoint(x: plot.maxX, y: y))
-            if tick == 3 {
-                graphics.stroke(line, with: .color(NativeTimeMachinePalette.hairline), lineWidth: 0.6)
-            } else {
-                graphics.stroke(line, with: .color(NativeTimeMachinePalette.gridLine), style: dashStyle)
-            }
-        }
-    }
-
-    private func drawSeries(in graphics: inout GraphicsContext, plot: CGRect) {
-        guard !sampled.isEmpty else { return }
-        let netPoints = sampled.map { screenPoint(for: $0.element, net: true, plot: plot) }
-        let totalPoints = sampled.map { screenPoint(for: $0.element, net: false, plot: plot) }
-
-        if netPoints.count > 1 {
-            let netCurve = Self.curvePath(points: netPoints)
-            var area = netCurve
-            area.addLine(to: CGPoint(x: netPoints.last!.x, y: plot.maxY))
-            area.addLine(to: CGPoint(x: netPoints.first!.x, y: plot.maxY))
-            area.closeSubpath()
-
-            let topAlpha = colorScheme == .dark ? 0.30 : 0.20
-            let midAlpha = colorScheme == .dark ? 0.08 : 0.055
-            graphics.fill(
-                area,
-                with: .linearGradient(
-                    Gradient(stops: [
-                        .init(color: NativePalette.accent.opacity(topAlpha), location: 0),
-                        .init(color: NativePalette.accent.opacity(midAlpha), location: 0.62),
-                        .init(color: NativePalette.accent.opacity(0), location: 1)
-                    ]),
-                    startPoint: CGPoint(x: plot.midX, y: plot.minY),
-                    endPoint: CGPoint(x: plot.midX, y: plot.maxY)
-                )
-            )
-
-            if showsTotalAssets {
-                let totalCurve = Self.curvePath(points: totalPoints)
-                graphics.stroke(
-                    totalCurve,
-                    with: .color(NativePalette.chartSecondary.opacity(colorScheme == .dark ? 0.52 : 0.58)),
-                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
-                )
-            }
-
-            graphics.stroke(
-                netCurve,
-                with: .color(NativePalette.accent.opacity(colorScheme == .dark ? 0.25 : 0.14)),
-                style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
-            )
-            graphics.stroke(
-                netCurve,
-                with: .color(NativePalette.accent),
-                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
-            )
-        }
-
-        if goldAxisVisible {
-            let transform = CGAffineTransform(translationX: plot.minX, y: plot.minY)
-                .scaledBy(x: plot.width, y: plot.height)
-            graphics.stroke(
-                goldPlot.path.applying(transform),
-                with: .color(goldColor),
-                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3])
-            )
-        }
-    }
-
-    private func drawAxes(in graphics: inout GraphicsContext, plot: CGRect) {
-        let labelFont = Font.system(size: 10.5).monospacedDigit()
-        let labelColor = NativePalette.secondary.opacity(0.68)
-
-        for tick in 0..<4 {
-            let y = plot.minY + plot.height * CGFloat(tick) / 3
-            let value = domain.low + domain.span * (1 - Double(tick) / 3)
-            let formatted = "¥" + value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(AppLocalization.currentLocale))
-            let text = Text(formatted).font(labelFont).foregroundStyle(labelColor)
-            if goldAxisVisible {
-                graphics.draw(text, at: CGPoint(x: plot.minX - 8, y: y), anchor: .trailing)
-                let goldValue = goldPlot.low + goldPlot.span * (1 - Double(tick) / 3)
-                let goldText = Text(goldValue.formatted(.number.precision(.significantDigits(1...4))) + " g")
-                    .font(labelFont).foregroundStyle(goldColor)
-                graphics.draw(goldText, at: CGPoint(x: plot.maxX + 12, y: y), anchor: .leading)
-            } else {
-                graphics.draw(text, at: CGPoint(x: plot.maxX + 14, y: y), anchor: .leading)
-            }
-        }
-
-        guard let first = summaries.first?.date, let last = summaries.last?.date else { return }
-        let span = last.timeIntervalSince(first)
-        let tickCount = span <= 0 ? 1 : (plot.width >= 520 ? 4 : 3)
-        let y = plot.maxY + 13
-        for tick in 0..<tickCount {
-            let ratio = tickCount == 1 ? 1.0 : Double(tick) / Double(tickCount - 1)
-            let date = first.addingTimeInterval(span * ratio)
-            let x = plot.minX + plot.width * ratio
-            let anchor: UnitPoint = tickCount == 1 ? .trailing : (tick == 0 ? .leading : (tick == tickCount - 1 ? .trailing : .center))
-            let formatted = date.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).locale(AppLocalization.currentLocale))
-            graphics.draw(Text(formatted).font(labelFont).foregroundStyle(labelColor), at: CGPoint(x: x, y: y), anchor: anchor)
-        }
     }
 
     private func selectionAnchor(for summary: TimeMachineSnapshotProjection, plot: CGRect) -> some View {
@@ -815,11 +723,10 @@ struct NativeTimeMachineChart: View {
             .frame(width: tooltipWidth, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NativeTimeMachinePalette.popoverSurface.opacity(0.82)))
+                    .fill(NativeTimeMachinePalette.popoverSurface.opacity(0.96))
             }
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NativeTimeMachinePalette.hairline, lineWidth: 0.6))
-            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.42 : 0.10), radius: 16, y: 6)
+            .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.32 : 0.08), radius: 8, y: 3)
             .offset(x: tooltipX, y: plot.minY + 4)
         }
     }
@@ -886,6 +793,160 @@ struct NativeTimeMachineChart: View {
         sampled = NativeStaticTrendCanvas.sample(summaries, limit: 600)
         goldPlot = NativeGoldEquivalentPlot(summaries)
         hovered = nil
+    }
+
+}
+
+/// Static chart backdrop cached via Equatable so hover/scrub never redraws curves, area gradients, or axes.
+private struct NativeTimeMachineChartCanvas: View, Equatable {
+    let revision: String
+    let size: CGSize
+    let plot: CGRect
+    let colorScheme: ColorScheme
+    let showsTotalAssets: Bool
+    let goldAxisVisible: Bool
+    let domain: (low: Double, span: Double)
+    let firstDate: Date?
+    let lastDate: Date?
+    let sampled: [(offset: Int, element: TimeMachineSnapshotProjection)]
+    let goldPlot: NativeGoldEquivalentPlot
+    let goldColor: Color
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.revision == rhs.revision
+            && lhs.size == rhs.size
+            && lhs.plot == rhs.plot
+            && lhs.colorScheme == rhs.colorScheme
+            && lhs.showsTotalAssets == rhs.showsTotalAssets
+            && lhs.goldAxisVisible == rhs.goldAxisVisible
+            && lhs.firstDate == rhs.firstDate
+            && lhs.lastDate == rhs.lastDate
+            && lhs.sampled.count == rhs.sampled.count
+    }
+
+    var body: some View {
+        Canvas { graphics, _ in
+            drawGrid(in: &graphics, plot: plot)
+            drawSeries(in: &graphics, plot: plot)
+            drawAxes(in: &graphics, plot: plot)
+        }
+    }
+
+    private func screenPoint(for summary: TimeMachineSnapshotProjection, net: Bool, plot: CGRect) -> CGPoint {
+        let first = firstDate?.timeIntervalSinceReferenceDate ?? 0
+        let last = lastDate?.timeIntervalSinceReferenceDate ?? 1
+        let xRatio = sampled.count == 1 ? 1 : (summary.date.timeIntervalSinceReferenceDate - first) / max(last - first, 1)
+        let value = summary.totalAssets - (net ? summary.totalLiabilities : 0)
+        let yRatio = 1 - (value - domain.low) / domain.span
+        return CGPoint(x: plot.minX + xRatio * plot.width, y: plot.minY + yRatio * plot.height)
+    }
+
+    private func drawGrid(in graphics: inout GraphicsContext, plot: CGRect) {
+        let dashStyle = StrokeStyle(lineWidth: 0.5, dash: [2, 5])
+        for tick in 0..<4 {
+            let y = plot.minY + plot.height * CGFloat(tick) / 3
+            var line = Path()
+            line.move(to: CGPoint(x: plot.minX, y: y))
+            line.addLine(to: CGPoint(x: plot.maxX, y: y))
+            if tick == 3 {
+                graphics.stroke(line, with: .color(NativeTimeMachinePalette.hairline), lineWidth: 0.6)
+            } else {
+                graphics.stroke(line, with: .color(NativeTimeMachinePalette.gridLine), style: dashStyle)
+            }
+        }
+    }
+
+    private func drawSeries(in graphics: inout GraphicsContext, plot: CGRect) {
+        guard !sampled.isEmpty else { return }
+        let netPoints = sampled.map { screenPoint(for: $0.element, net: true, plot: plot) }
+        let totalPoints = sampled.map { screenPoint(for: $0.element, net: false, plot: plot) }
+
+        if netPoints.count > 1 {
+            let netCurve = Self.curvePath(points: netPoints)
+            var area = netCurve
+            area.addLine(to: CGPoint(x: netPoints.last!.x, y: plot.maxY))
+            area.addLine(to: CGPoint(x: netPoints.first!.x, y: plot.maxY))
+            area.closeSubpath()
+
+            let topAlpha = colorScheme == .dark ? 0.30 : 0.20
+            let midAlpha = colorScheme == .dark ? 0.08 : 0.055
+            graphics.fill(
+                area,
+                with: .linearGradient(
+                    Gradient(stops: [
+                        .init(color: NativePalette.accent.opacity(topAlpha), location: 0),
+                        .init(color: NativePalette.accent.opacity(midAlpha), location: 0.62),
+                        .init(color: NativePalette.accent.opacity(0), location: 1)
+                    ]),
+                    startPoint: CGPoint(x: plot.midX, y: plot.minY),
+                    endPoint: CGPoint(x: plot.midX, y: plot.maxY)
+                )
+            )
+
+            if showsTotalAssets {
+                let totalCurve = Self.curvePath(points: totalPoints)
+                graphics.stroke(
+                    totalCurve,
+                    with: .color(NativePalette.chartSecondary.opacity(colorScheme == .dark ? 0.52 : 0.58)),
+                    style: StrokeStyle(lineWidth: 1.25, lineCap: .round, lineJoin: .round)
+                )
+            }
+
+            graphics.stroke(
+                netCurve,
+                with: .color(NativePalette.accent.opacity(colorScheme == .dark ? 0.25 : 0.14)),
+                style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round)
+            )
+            graphics.stroke(
+                netCurve,
+                with: .color(NativePalette.accent),
+                style: StrokeStyle(lineWidth: 2.4, lineCap: .round, lineJoin: .round)
+            )
+        }
+
+        if goldAxisVisible {
+            let transform = CGAffineTransform(translationX: plot.minX, y: plot.minY)
+                .scaledBy(x: plot.width, y: plot.height)
+            graphics.stroke(
+                goldPlot.path.applying(transform),
+                with: .color(goldColor),
+                style: StrokeStyle(lineWidth: 1.5, lineCap: .round, dash: [4, 3])
+            )
+        }
+    }
+
+    private func drawAxes(in graphics: inout GraphicsContext, plot: CGRect) {
+        let labelFont = Font.system(size: 10.5).monospacedDigit()
+        let labelColor = NativePalette.secondary.opacity(0.68)
+
+        for tick in 0..<4 {
+            let y = plot.minY + plot.height * CGFloat(tick) / 3
+            let value = domain.low + domain.span * (1 - Double(tick) / 3)
+            let formatted = "¥" + value.formatted(.number.notation(.compactName).precision(.fractionLength(0...1)).locale(AppLocalization.currentLocale))
+            let text = Text(formatted).font(labelFont).foregroundStyle(labelColor)
+            if goldAxisVisible {
+                graphics.draw(text, at: CGPoint(x: plot.minX - 8, y: y), anchor: .trailing)
+                let goldValue = goldPlot.low + goldPlot.span * (1 - Double(tick) / 3)
+                let goldText = Text(goldValue.formatted(.number.precision(.significantDigits(1...4))) + " g")
+                    .font(labelFont).foregroundStyle(goldColor)
+                graphics.draw(goldText, at: CGPoint(x: plot.maxX + 12, y: y), anchor: .leading)
+            } else {
+                graphics.draw(text, at: CGPoint(x: plot.maxX + 14, y: y), anchor: .leading)
+            }
+        }
+
+        guard let first = firstDate, let last = lastDate else { return }
+        let span = last.timeIntervalSince(first)
+        let tickCount = span <= 0 ? 1 : (plot.width >= 520 ? 4 : 3)
+        let y = plot.maxY + 13
+        for tick in 0..<tickCount {
+            let ratio = tickCount == 1 ? 1.0 : Double(tick) / Double(tickCount - 1)
+            let date = first.addingTimeInterval(span * ratio)
+            let x = plot.minX + plot.width * ratio
+            let anchor: UnitPoint = tickCount == 1 ? .trailing : (tick == 0 ? .leading : (tick == tickCount - 1 ? .trailing : .center))
+            let formatted = date.formatted(.dateTime.month(.defaultDigits).day(.defaultDigits).locale(AppLocalization.currentLocale))
+            graphics.draw(Text(formatted).font(labelFont).foregroundStyle(labelColor), at: CGPoint(x: x, y: y), anchor: anchor)
+        }
     }
 
     /// Fritsch-Carlson monotone cubic spline for smooth, overshoot-free curves on moderate series.

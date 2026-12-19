@@ -48,6 +48,10 @@ struct NativeTimeMachineView: View {
     @State private var hoveredAssetID: UUID?
     @State private var selectedSnapshot: AssetSnapshot?
     @State private var detailRows: [DetailRow] = []
+    @State private var assetRows: [DetailRow] = []
+    @State private var liabilityRows: [DetailRow] = []
+    @State private var assetSlices: [NativeAssetDonut.Slice] = []
+    @State private var summaryIndexByID: [UUID: Int] = [:]
     @State private var detailError: String?
     @State private var videoTask: Task<Void, Never>?
     @State private var isExportingVideo = false
@@ -155,6 +159,10 @@ struct NativeTimeMachineView: View {
         .onDisappear {
             selectedSnapshot = nil
             detailRows = []
+            assetRows = []
+            liabilityRows = []
+            assetSlices = []
+            summaryIndexByID = [:]
             chartData = []
             hoveredIndex = nil
             hoveredAssetID = nil
@@ -295,7 +303,8 @@ struct NativeTimeMachineView: View {
                         NativeEditorialMoney(
                             amount: assets,
                             heroSize: compact ? 38 : 46,
-                            reducedMotion: reducedMotion || NativeHomeStyle.previewReduced
+                            reducedMotion: reducedMotion || NativeHomeStyle.previewReduced,
+                            animateNumericTransition: hoveredIndex == nil
                         )
                         if inlineHeroDelta, let amount = previousComparison.amount {
                             inlineDelta(amount: amount, percentage: previousComparison.percentage, compact: true)
@@ -358,7 +367,7 @@ struct NativeTimeMachineView: View {
             .minimumScaleFactor(0.72)
             .padding(.top, 10)
         }
-        .animation(NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced), value: active?.id)
+        .animation(hoveredIndex == nil ? NativeStyle.Motion.home(reducedMotion || NativeHomeStyle.previewReduced) : nil, value: selectedSummary?.id)
     }
 
     private func inlineDelta(amount: Double, percentage: Double?, compact: Bool) -> some View {
@@ -409,7 +418,10 @@ struct NativeTimeMachineView: View {
                 showsTotalAssets: showsTotalAssets,
                 showsGoldEquivalent: showsGoldEquivalent,
                 selection: chartSelectedIndex,
-                onHover: { local in hoveredIndex = local.map { $0 + chartStart } },
+                onHover: { local in
+                    let next = local.map { $0 + chartStart }
+                    if next != hoveredIndex { hoveredIndex = next }
+                },
                 onSelect: { selectedIndex = $0 + chartStart; hoveredIndex = nil }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -477,7 +489,7 @@ struct NativeTimeMachineView: View {
                     .padding(.vertical, 20)
                 NativeAssetChangeCalendar(summaries: summaries, revision: history.generation,
                     selectedID: active?.id, selectedDate: active?.date) { id in
-                    if let index = summaries.firstIndex(where: { $0.id == id }) {
+                    if let index = summaryIndexByID[id] ?? summaries.firstIndex(where: { $0.id == id }) {
                         selectedIndex = index; hoveredIndex = nil
                         if index < chartStart { visibleMonths = 1200 }
                     }
@@ -628,8 +640,6 @@ struct NativeTimeMachineView: View {
     // MARK: - Right Native Inspector Pane (Donut + Minimalist Snapshot)
 
     private func inspectorPane(embedded: Bool, compact: Bool) -> some View {
-        let assets = detailRows.filter { $0.group != .liability }
-        let liabilities = detailRows.filter { $0.group == .liability }
         let padH: CGFloat = compact ? 18 : 22
         return VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
@@ -655,11 +665,9 @@ struct NativeTimeMachineView: View {
             .padding(.top, compact ? 20 : 26)
             .padding(.bottom, 12)
 
-            if selectedSnapshot != nil, !assets.isEmpty {
+            if selectedSnapshot != nil, !assetSlices.isEmpty {
                 NativeAssetDonut(
-                    slices: assets.enumerated().map { index, row in
-                        .init(id: row.id, name: row.name, amount: max(0, row.amount), color: NativeTimeMachinePalette.tonalSwatch(at: index))
-                    },
+                    slices: assetSlices,
                     hoveredID: $hoveredAssetID,
                     diameter: compact ? 112 : 128
                 )
@@ -673,10 +681,10 @@ struct NativeTimeMachineView: View {
                 .padding(.horizontal, padH)
 
             if embedded {
-                inspectorContent(assets: assets, liabilities: liabilities, padH: padH)
+                inspectorContent(assets: assetRows, liabilities: liabilityRows, padH: padH)
             } else {
                 ScrollView(.vertical, showsIndicators: false) {
-                    inspectorContent(assets: assets, liabilities: liabilities, padH: padH)
+                    inspectorContent(assets: assetRows, liabilities: liabilityRows, padH: padH)
                 }
             }
         }
@@ -784,7 +792,11 @@ struct NativeTimeMachineView: View {
         guard !summaries.isEmpty else {
             chartStart = 0
             chartData = []
+            summaryIndexByID = [:]
             return
+        }
+        if summaryIndexByID.count != summaries.count {
+            summaryIndexByID = Dictionary(uniqueKeysWithValues: summaries.enumerated().map { ($0.element.id, $0.offset) })
         }
         chartStart = chartStartIndex
         chartData = Array(summaries[chartStart...])
@@ -817,6 +829,9 @@ struct NativeTimeMachineView: View {
         }
         selectedSnapshot = nil
         detailRows = []
+        assetRows = []
+        liabilityRows = []
+        assetSlices = []
         detailError = nil
         guard let index, summaries.indices.contains(index) else { return }
         let id = summaries[index].id
@@ -832,12 +847,19 @@ struct NativeTimeMachineView: View {
                     detailError = AppLocalization.string("所选日期明细与历史汇总不一致，请重新载入。")
                     self.selectedSnapshot = nil
                 } else {
-                    detailRows = selectedSnapshot.entries
+                    let rows = selectedSnapshot.entries
                         .filter { abs($0.resolvedAmount) > 0.005 }
                         .map { DetailRow(id: $0.id, name: $0.item?.name ?? "未知资产",
                                          amount: $0.resolvedAmount, order: $0.item?.sortOrder ?? 0,
                                          icon: $0.item.map { AssetItemService.resolvedIconKey(for: $0) }, group: $0.item?.category?.group) }
                         .sorted { $0.order < $1.order }
+                    let assets = rows.filter { $0.group != .liability }
+                    detailRows = rows
+                    assetRows = assets
+                    liabilityRows = rows.filter { $0.group == .liability }
+                    assetSlices = assets.enumerated().map { index, row in
+                        .init(id: row.id, name: row.name, amount: max(0, row.amount), color: NativeTimeMachinePalette.tonalSwatch(at: index))
+                    }
                 }
             }
         } catch { detailError = error.localizedDescription }
