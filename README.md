@@ -50,8 +50,6 @@
 
 Mac 快捷键：`⌘1` 至 `⌘5` 切换主要页面，`⌘N` 在首页进入今日记录。
 
-设计和验证材料见 [`evidence/ui-concepts/mac-home/`](evidence/ui-concepts/mac-home/)。
-
 ## 核心功能
 
 ### 1. 每日资产记录
