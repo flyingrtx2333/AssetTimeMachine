@@ -15,28 +15,25 @@ struct NativeQuantView: View {
     private var reducesMotion: Bool { reducedMotion || NativeHomeStyle.previewReduced }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header.padding(.bottom, 12)
-                    .overlay(alignment: .bottom) { Rectangle().fill(NativePalette.line).frame(height: 0.5) }
-                if let error = store.error {
-                    HStack {
-                        Text(error).foregroundStyle(AssetTheme.accentOrange).textSelection(.enabled)
-                        Spacer()
-                        Button { store.error = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭错误")
-                    }.font(NativeStyle.FontRole.body).padding(.vertical, NativeStyle.Space.lg).transition(.opacity)
+        VStack(alignment: .leading, spacing: 0) {
+            header.padding(.bottom, 12)
+                .overlay(alignment: .bottom) { Rectangle().fill(NativePalette.line).frame(height: 0.5) }
+            if let error = store.error {
+                HStack {
+                    Text(error).foregroundStyle(AssetTheme.accentOrange).textSelection(.enabled)
+                    Spacer()
+                    Button { store.error = nil } label: { Image(systemName: "xmark") }.accessibilityLabel("关闭错误")
+                }.font(NativeStyle.FontRole.body).padding(.vertical, NativeStyle.Space.lg).transition(.opacity)
+            }
+            Group {
+                if store.route == "configure" {
+                    NativeQuantConfigurationView(store: store, market: store.market)
+                } else {
+                    ScrollView { routeContent.padding(.bottom, 16) }
                 }
-                Group { switch store.route {
-                case "configure": NativeQuantConfigurationView(store: store, market: store.market)
-                case "result":
-                    if let record = store.result {
-                        NativeQuantResultView(record: record, restore: { store.restore(record) })
-                    }
-                case "records": recordList
-                default: overview
-                } }.id(store.route).padding(.top, NativeStyle.Layout.sectionGap).transition(NativeStyle.Motion.quantTransition(reducesMotion))
-            }.padding(NativeStyle.Layout.pageInset)
+            }.id(store.route).padding(.top, 14).transition(NativeStyle.Motion.quantTransition(reducesMotion))
         }
+        .padding(.horizontal, 20).padding(.vertical, 14)
         .modifier(NativeWorkspaceSurface())
         .animation(NativeStyle.Motion.quant(reducesMotion), value: store.route)
         .animation(NativeStyle.Motion.quant(reducesMotion), value: store.records.map(\.id))
@@ -53,6 +50,17 @@ struct NativeQuantView: View {
                 if let pendingDelete { store.delete(pendingDelete, context: context) }
                 pendingDelete = nil
             }
+        }
+    }
+
+    @ViewBuilder private var routeContent: some View {
+        switch store.route {
+        case "result":
+            if let record = store.result {
+                NativeQuantResultView(record: record, restore: { store.restore(record) })
+            }
+        case "records": recordList
+        default: overview
         }
     }
 
@@ -75,7 +83,7 @@ struct NativeQuantView: View {
             if store.route != "records" {
                 Button { store.loadRecords(context); store.route = "records" } label: { Label("回测记录", systemImage: "clock.arrow.circlepath") }
             }
-        }.controlSize(.small).frame(height: 28)
+        }.controlSize(.regular).frame(minHeight: store.route == "overview" ? 34 : 26)
     }
     private var title: String {
         switch store.route {
@@ -89,7 +97,7 @@ struct NativeQuantView: View {
         VStack(alignment: .leading, spacing: 0) {
             NativeQuantAdviceView(projection: store.advice, market: store.market)
             Color.clear.frame(height: NativeStyle.Layout.sectionGap)
-            Text("最近回测").font(NativeStyle.FontRole.section).padding(.bottom, 8)
+            Text("最近回测").font(.system(size: 17, weight: .semibold)).padding(.bottom, 8)
             recordHeadings
             if store.records.isEmpty {
                 Text("暂无回测记录").foregroundStyle(NativePalette.secondary).padding(.vertical, 16)
@@ -101,12 +109,28 @@ struct NativeQuantView: View {
         }
     }
     private func entry(_ kind: BacktestRecordKind) -> some View {
-        Button(kind.title) { store.show(kind) }.accessibilityLabel(kind.title)
+        let icon = switch kind {
+        case .allocation: "chart.pie"
+        case .dca: "calendar.badge.clock"
+        case .advanced: "chart.line.uptrend.xyaxis"
+        }
+        return Button { store.show(kind) } label: {
+            HStack(spacing: 7) {
+                Image(systemName: icon).foregroundStyle(NativePalette.accent)
+                Text(kind.title).font(NativeStyle.FontRole.bodyStrong)
+            }
+            .padding(.horizontal, 12).frame(height: 32)
+            .background(NativePalette.softGold, in: RoundedRectangle(cornerRadius: 8))
+        }.buttonStyle(NativeHomeButtonStyle()).accessibilityLabel(kind.title)
     }
     private var recordList: some View {
         VStack(spacing: 0) {
             HStack {
-                TextField("搜索记录", text: $search).textFieldStyle(.roundedBorder).frame(maxWidth: 240)
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(NativePalette.secondary)
+                    TextField("搜索记录", text: $search).textFieldStyle(.plain)
+                }.padding(9).frame(maxWidth: 300)
+                    .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 9))
                 Spacer()
                 Picker("类型", selection: $historyKind) {
                     Text("全部").tag("all")
@@ -131,7 +155,7 @@ struct NativeQuantView: View {
             Text("总收益").frame(width: 88, alignment: .trailing)
             Color.clear.frame(width: 26, height: 1)
         }.font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-            .padding(.horizontal, 10).frame(height: 26).background(NativePalette.sidebar)
+            .padding(.horizontal, 10).frame(height: 32).background(NativePalette.softGold, in: RoundedRectangle(cornerRadius: 7))
     }
     private func recordRow(_ record: BacktestRecord, index: Int) -> some View {
         HStack(spacing: 12) {
@@ -139,7 +163,8 @@ struct NativeQuantView: View {
                 store.result = record; store.route = "result"
             } label: {
                 HStack(spacing: 12) {
-                    Text(record.subtitle.isEmpty ? record.title : record.subtitle).lineLimit(1)
+                    Image(systemName: "chart.xyaxis.line").foregroundStyle(NativePalette.accent)
+                    Text(record.subtitle.isEmpty ? record.title : record.subtitle).fontWeight(.medium).lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     Text("\(NativeQuantFormat.date(record.startDate)) — \(NativeQuantFormat.date(record.endDate))")
                         .font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
@@ -155,8 +180,8 @@ struct NativeQuantView: View {
                 Button("导出数据") { NativeQuantExport.write(record: record) { store.error = $0 } }
                 Button("删除", role: .destructive) { pendingDelete = record }
             } label: { Image(systemName: "ellipsis").frame(width: 26, height: 26) }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("回测记录菜单")
-        }.padding(.horizontal, 10).frame(height: 28)
-            .background(index.isMultiple(of: 2) ? NativePalette.surface : NativePalette.sidebar.opacity(0.45))
+        }.padding(.horizontal, 10).frame(height: 42)
+            .background(index.isMultiple(of: 2) ? Color.clear : NativePalette.surface.opacity(0.55))
     }
 }
 
@@ -173,38 +198,42 @@ private struct NativeQuantConfigurationView: View {
     private var selectedTemplate: AdvancedBacktestStrategyTemplate? { AdvancedBacktestStrategyTemplate.all.first { $0.id == store.config.templateID } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            dateRange
-            Divider()
-            switch store.config.kind {
-            case .allocation: allocation
-            case .dca: dca
-            case .advanced: advanced
+        HStack(alignment: .top, spacing: 20) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    switch store.config.kind {
+                    case .allocation: allocation
+                    case .dca: dca
+                    case .advanced: advanced
+                    }
+                }.padding(3).frame(maxWidth: .infinity, alignment: .leading)
             }
-            if store.config.kind == .advanced && !store.config.mode.isRotation {
-                HStack {
-                    Text("候选策略").font(NativeStyle.FontRole.section)
-                    Spacer()
-                    Button("扫描候选", systemImage: "sparkle.magnifyingglass") { store.optimize() }
+            VStack(spacing: 12) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 13) {
+                        dateRange
+                        Divider()
+                        switch store.config.kind {
+                        case .advanced: parameters
+                        case .allocation: allocationSummary
+                        case .dca: dcaParameters
+                        }
+                    }.padding(3)
                 }
-                ForEach(store.candidates) { candidate in
-                    HStack {
-                        Text(AppLocalization.format("%@ %d 天 / %@ %d 天", candidate.buyRule.direction.localizedShortTitle, candidate.buyRule.days, candidate.sellRule.direction.localizedShortTitle, candidate.sellRule.days))
-                        Spacer()
-                        Text(AppLocalization.format("年化 %@", candidate.report.annualizedReturn.map(NativeQuantFormat.percent) ?? "—"))
-                        Text(AppLocalization.format("回撤 %@", NativeQuantFormat.percent(candidate.report.maxDrawdown)))
-                        Button("采用") { store.apply(candidate) }
-                    }.font(NativeStyle.FontRole.caption).padding(.vertical, NativeStyle.Space.sm)
-                }
-            }
-            Divider()
-            HStack {
                 if market.isLoading { ProgressView().controlSize(.small) }
-                if let message = market.errorMessage { Text(message).font(NativeStyle.FontRole.caption).foregroundStyle(AssetTheme.accentOrange).lineLimit(3) }
-                Spacer()
-                Button("运行回测", systemImage: "play.fill") { store.run(in: context) }
-                    .modifier(NativeWorkspacePrimary()).disabled(store.isWorking)
+                if let message = market.errorMessage {
+                    Text(message).font(NativeStyle.FontRole.caption).foregroundStyle(AssetTheme.accentOrange).lineLimit(3)
+                }
+                Button { store.run(in: context) } label: {
+                    Label("运行回测", systemImage: "play.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(NativePalette.onAccent)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(NativePalette.accent, in: RoundedRectangle(cornerRadius: 10))
+                }.buttonStyle(NativeHomeButtonStyle())
             }
+            .padding(16).frame(width: 310)
+            .background(NativePalette.inspectorWash, in: RoundedRectangle(cornerRadius: 14))
         }
         .disabled(store.isWorking)
         .animation(NativeStyle.Motion.quant(reducedMotion || NativeHomeStyle.previewReduced), value: customRange)
@@ -220,26 +249,25 @@ private struct NativeQuantConfigurationView: View {
         }
     }
     private var dateRange: some View {
-        HStack(spacing: NativeStyle.Space.lg) {
-            Text("回测区间").font(NativeStyle.FontRole.input)
-            Picker("区间", selection: $customRange) {
-                Text("全部历史").tag(false)
-                Text("自选日期").tag(true)
-            }.labelsHidden().frame(width: 130)
-                .onChange(of: customRange) { _, value in
-                    if value {
-                        store.config.startDate = store.config.startDate ?? Calendar.current.date(byAdding: .year, value: -5, to: .now)
-                        store.config.endDate = store.config.endDate ?? .now
-                    } else { store.config.startDate = nil; store.config.endDate = nil }
-                }
+        VStack(spacing: 9) {
+            HStack {
+                Text("回测区间").font(NativeStyle.FontRole.input)
+                Spacer()
+                Picker("区间", selection: $customRange) {
+                    Text("全部历史").tag(false)
+                    Text("自选日期").tag(true)
+                }.labelsHidden().frame(width: 130)
+                    .onChange(of: customRange) { _, value in
+                        if value {
+                            store.config.startDate = store.config.startDate ?? Calendar.current.date(byAdding: .year, value: -5, to: .now)
+                            store.config.endDate = store.config.endDate ?? .now
+                        } else { store.config.startDate = nil; store.config.endDate = nil }
+                    }
+            }
             if customRange {
                 DatePicker("开始", selection: Binding(get: { store.config.startDate ?? .now }, set: { store.config.startDate = $0 }), displayedComponents: .date)
-                    .labelsHidden().frame(width: 140)
-                Text("—").foregroundStyle(NativeHomeStyle.secondary)
                 DatePicker("结束", selection: Binding(get: { store.config.endDate ?? .now }, set: { store.config.endDate = $0 }), in: ...Date.now, displayedComponents: .date)
-                    .labelsHidden().frame(width: 140)
             }
-            Spacer(minLength: 0)
         }
     }
     private var allocation: some View {
@@ -255,7 +283,7 @@ private struct NativeQuantConfigurationView: View {
                     store.config.indexWeights = BacktestDefaults.indexWeights
                 }.font(NativeStyle.FontRole.caption)
             }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 18)], spacing: 12) {
                 percentInput("现金", value: config.cashWeight)
                 percentInput("黄金", value: config.goldWeight)
                 ForEach(BacktestDefaults.indexOptions) { option in
@@ -266,45 +294,71 @@ private struct NativeQuantConfigurationView: View {
     }
     private var dca: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("定投设置").font(NativeStyle.FontRole.subheading)
-            Picker("资产", selection: config.dcaSymbol) {
-                ForEach(market.backtestAssetOptions) { Text($0.title).tag($0.symbol) }
-            }.frame(maxWidth: 420)
-            HStack(spacing: 20) {
-                numberInput("每期金额", value: config.contribution, suffix: "元")
-                HStack(spacing: 8) {
-                    Text("间隔").foregroundStyle(NativePalette.secondary)
-                    HStack {
-                        TextField("天数", value: config.intervalDays, format: .number).textFieldStyle(.roundedBorder).frame(width: 100)
-                        Text("天").font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
+            Text("定投设置").font(.system(size: 27, weight: .bold))
+            assetSearchHeader
+            assetOptions
+        }
+    }
+
+    private var dcaParameters: some View {
+        VStack(spacing: 14) {
+            numberInput("每期金额", value: config.contribution, suffix: "元", prominent: true)
+            HStack(spacing: 8) {
+                Text("间隔").frame(width: 66, alignment: .leading)
+                HStack {
+                    TextField("天数", value: config.intervalDays, format: .number).textFieldStyle(.roundedBorder)
+                    Text("天").font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
+                }
+            }
+        }
+    }
+
+    private var allocationSummary: some View {
+        let weights = [("现金", store.config.cashWeight), ("黄金", store.config.goldWeight)] +
+            BacktestDefaults.indexOptions.map { ($0.title, store.config.indexWeights[$0.symbol, default: 0]) }
+        return VStack(spacing: 16) {
+            ForEach(weights.indices, id: \.self) { index in
+                let (name, weight) = weights[index]
+                if weight > 0 && weight.isFinite {
+                    VStack(spacing: 6) {
+                        HStack {
+                            Text(AppLocalization.string(name))
+                            Spacer()
+                            Text(NativeQuantFormat.percent(weight / 100)).monospacedDigit()
+                        }
+                        ProgressView(value: min(100, weight), total: 100).tint(NativePalette.accent)
                     }
                 }
             }
         }
     }
+
+    @ViewBuilder private var parameters: some View {
+        numberInput("初始资金", value: config.initialCash, suffix: "元", prominent: true)
+        if !store.config.mode.isRotation { numberInput("单次金额", value: config.tradeAmount, suffix: "元") }
+        Divider()
+        percentInput("仓位上限", value: config.maxPosition)
+        percentInput("交易费率", value: config.fee)
+        percentInput("滑点", value: config.slippage)
+        HStack(spacing: 8) {
+            Text("冷却天数").frame(width: 76, alignment: .leading)
+            TextField("天数", value: config.cooldown, format: .number).textFieldStyle(.roundedBorder)
+            Text("天").frame(width: 16)
+        }
+        Divider()
+        percentInput("止损", value: config.stopLoss)
+        percentInput("止盈", value: config.takeProfit)
+    }
+
     private var advanced: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(selectedTemplate?.title ?? "自定义策略").font(NativeStyle.FontRole.section).lineLimit(1)
-                Spacer()
+        VStack(alignment: .leading, spacing: 14) {
+            Text(selectedTemplate?.title ?? AppLocalization.string("自定义策略"))
+                .font(.system(size: 27, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 10) {
                 if selectedTemplate != nil { Button("前瞻跟踪") { showsValidation = true } }
                 Button("策略库", systemImage: "square.grid.2x2") { showsLibrary = true }
                 Button("自定义") { store.config.templateID = "custom"; store.config.mode = .ruleBased }
-            }
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-                numberInput("初始资金", value: config.initialCash, suffix: "元")
-                if !store.config.mode.isRotation { numberInput("单次金额", value: config.tradeAmount, suffix: "元") }
-                percentInput("仓位上限", value: config.maxPosition)
-                percentInput("交易费率", value: config.fee)
-                percentInput("滑点", value: config.slippage)
-                HStack(spacing: 8) {
-                    Text("冷却天数").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                        .frame(width: 66, alignment: .leading)
-                    TextField("天数", value: config.cooldown, format: .number).textFieldStyle(.roundedBorder)
-                }.frame(height: 28)
-                percentInput("止损", value: config.stopLoss)
-                percentInput("止盈", value: config.takeProfit)
-            }
+            }.controlSize(.large)
             if !store.config.mode.isRotation {
                 HStack(spacing: NativeStyle.Space.xl) {
                     ruleInput("买入条件", direction: config.buyDirection, days: config.buyDays)
@@ -312,30 +366,95 @@ private struct NativeQuantConfigurationView: View {
                 }
             }
             Divider()
-            HStack {
-                Text("资产").font(NativeStyle.FontRole.section)
-                Spacer()
-                TextField("搜索资产", text: $assetSearch).textFieldStyle(.roundedBorder).frame(width: 200)
-            }
-            let options = market.backtestAssetOptions + BacktestDefaults.internalStrategyAssetOptions.filter { item in
-                !market.backtestAssetOptions.contains(where: { $0.symbol == item.symbol })
-            }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), alignment: .leading)], alignment: .leading, spacing: 8) {
-                ForEach(options.filter { assetSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(assetSearch) || $0.symbol.localizedCaseInsensitiveContains(assetSearch) }) { option in
-                    Toggle(isOn: Binding(get: { store.config.selectedSymbols.contains(option.symbol) }, set: { included in
-                        if included { store.config.selectedSymbols.insert(option.symbol) }
-                        else { store.config.selectedSymbols.remove(option.symbol) }
-                    })) {
-                        HStack(spacing: 6) {
-                            MarketAssetLogoView(asset: option.marketDescriptor, size: 20)
-                            Text(option.title)
-                        }
-                    }.toggleStyle(.checkbox).font(NativeStyle.FontRole.body)
-                        .disabled(store.config.mode.requiredSignalAssetSymbols.contains(option.symbol))
+            assetSearchHeader
+            assetOptions
+            if store.config.kind == .advanced && !store.config.mode.isRotation {
+                HStack {
+                    Text("候选策略").font(NativeStyle.FontRole.section)
+                    Spacer()
+                    Button("扫描候选", systemImage: "sparkle.magnifyingglass") { store.optimize() }
+                }
+                ForEach(store.candidates) { candidate in
+                    VStack(alignment: .leading) {
+                        Text(AppLocalization.format("%@ %d 天 / %@ %d 天", candidate.buyRule.direction.localizedShortTitle, candidate.buyRule.days, candidate.sellRule.direction.localizedShortTitle, candidate.sellRule.days))
+                        Text(AppLocalization.format("年化 %@", candidate.report.annualizedReturn.map(NativeQuantFormat.percent) ?? "—"))
+                        Text(AppLocalization.format("回撤 %@", NativeQuantFormat.percent(candidate.report.maxDrawdown)))
+                        Button("采用") { store.apply(candidate) }
+                    }.font(NativeStyle.FontRole.caption).padding(.vertical, NativeStyle.Space.sm)
                 }
             }
         }
     }
+
+    private var assetSearchHeader: some View {
+        HStack {
+            Text("资产").font(NativeStyle.FontRole.section)
+            Spacer()
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(NativePalette.secondary)
+                TextField("搜索资产", text: $assetSearch).textFieldStyle(.plain)
+                if !assetSearch.isEmpty {
+                    Button { assetSearch = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).accessibilityLabel("清除")
+                }
+            }
+            .padding(7).frame(width: 220)
+            .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 8))
+        }
+    }
+
+    private var assetOptions: some View {
+        let single = store.config.kind == .dca
+        let extra = BacktestDefaults.internalStrategyAssetOptions.filter { item in
+            !market.backtestAssetOptions.contains(where: { $0.symbol == item.symbol })
+        }
+        let options = market.backtestAssetOptions + (single ? [] : extra)
+        let visible = options.filter {
+            assetSearch.isEmpty || $0.title.localizedCaseInsensitiveContains(assetSearch) ||
+                $0.symbol.localizedCaseInsensitiveContains(assetSearch)
+        }
+        return LazyVGrid(columns: [GridItem(.adaptive(minimum: 185), spacing: 10)], spacing: 8) {
+            ForEach(visible) { option in
+                assetChoice(option, single: single)
+            }
+        }
+    }
+
+    private func assetChoice(_ option: BacktestAssetOption, single: Bool) -> some View {
+        let required = !single && store.config.mode.requiredSignalAssetSymbols.contains(option.symbol)
+        let selected = single ? store.config.dcaSymbol == option.symbol :
+            required || store.config.selectedSymbols.contains(option.symbol)
+        let symbol = single ? (selected ? "largecircle.fill.circle" : "circle") :
+            (required ? "lock.fill" : selected ? "checkmark.square.fill" : "square")
+        return Button {
+            if single {
+                store.config.dcaSymbol = option.symbol
+            } else if selected {
+                store.config.selectedSymbols.remove(option.symbol)
+            } else {
+                store.config.selectedSymbols.insert(option.symbol)
+            }
+        } label: {
+            HStack(spacing: 8) {
+                MarketAssetLogoView(asset: option.marketDescriptor, size: 18)
+                    .compositingGroup().saturation(0.15)
+                Text(option.title).lineLimit(1).minimumScaleFactor(0.82)
+                Spacer(minLength: 0)
+                Image(systemName: symbol).accessibilityHidden(true)
+                    .foregroundStyle(selected ? NativePalette.accent : NativePalette.chartSecondary)
+            }
+            .padding(.horizontal, 10).frame(height: 36)
+            .background(selected ? NativePalette.softGold : NativePalette.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: 7))
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(selected ? NativePalette.accent.opacity(0.65) : NativePalette.line))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NativeHomeButtonStyle()).font(NativeStyle.FontRole.body)
+        .disabled(required).help(option.title)
+        .accessibilityLabel(option.title).accessibilityAddTraits(selected ? .isSelected : [])
+        .animation(NativeStyle.Motion.quant(reducedMotion), value: selected)
+    }
+
     private func ruleInput(_ label: String, direction: Binding<AdvancedBacktestSignalDirection>, days: Binding<Int>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(AppLocalization.string(label)).font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
@@ -346,15 +465,15 @@ private struct NativeQuantConfigurationView: View {
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
     private func percentInput(_ title: String, value: Binding<Double>) -> some View { numberInput(title, value: value, suffix: "%") }
-    private func numberInput(_ title: String, value: Binding<Double>, suffix: String) -> some View {
+    private func numberInput(_ title: String, value: Binding<Double>, suffix: String, prominent: Bool = false) -> some View {
         HStack(spacing: 8) {
-            Text(AppLocalization.string(title)).font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                .frame(width: 66, alignment: .leading)
-            HStack(spacing: NativeStyle.Space.sm) {
-                TextField(title, value: value, format: .number.precision(.fractionLength(0...4))).textFieldStyle(.roundedBorder)
-                Text(suffix).font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
-            }
-        }.frame(height: 28)
+            Text(AppLocalization.string(title)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(width: store.config.kind == .advanced ? 76 : 66, alignment: .leading)
+            TextField(title, value: value, format: .number.precision(.fractionLength(0...4)))
+                .font(prominent ? .system(size: 22, weight: .semibold) : NativeStyle.FontRole.body)
+                .monospacedDigit().textFieldStyle(.roundedBorder)
+            Text(suffix).foregroundStyle(NativeHomeStyle.secondary).frame(width: 16)
+        }.frame(minHeight: prominent ? 36 : 28)
     }
 }
 
@@ -592,7 +711,7 @@ private struct NativeQuantAdviceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                Text("今日持仓建议").font(NativeStyle.FontRole.section)
+                Text("今日持仓建议").font(.system(size: 19, weight: .semibold))
                 Spacer(minLength: 12)
                 Button { showsLibrary = true } label: {
                     HStack(spacing: 6) {
@@ -640,7 +759,7 @@ private struct NativeQuantAdviceView: View {
                         if showsAmounts { Text("操作金额").frame(width: 104, alignment: .trailing) }
                     }
                     .font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                    .padding(.horizontal, 10).frame(height: 26).background(NativePalette.sidebar)
+                    .padding(.horizontal, 10).frame(height: 32).background(NativePalette.softGold, in: RoundedRectangle(cornerRadius: 7))
                     ForEach(Array(projection.actions.enumerated()), id: \.element.id) { index, action in
                         Button {
                             selectedTrendAsset = MarketAssetTrendSelection(symbol: action.symbol, title: action.title)
@@ -666,10 +785,10 @@ private struct NativeQuantAdviceView: View {
                             .frame(width: 72, alignment: .trailing)
                         if showsAmounts { Text("—").frame(width: 104, alignment: .trailing) }
                     }
-                    .padding(.horizontal, 10).frame(minHeight: showsAmounts ? 38 : 28)
+                    .padding(.horizontal, 10).frame(minHeight: showsAmounts ? 52 : 42)
                     .background(projection.actions.count.isMultiple(of: 2) ? NativePalette.surface : NativePalette.sidebar.opacity(0.45))
                 }
-                .overlay(Rectangle().strokeBorder(NativePalette.line.opacity(0.65), lineWidth: 0.5).allowsHitTesting(false))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
                 HStack(spacing: 12) {
                     Text(AppLocalization.format("信号截至 %@", NativeQuantFormat.date(advice.asOfDate)))
                     if let date = projection.snapshotDate {
@@ -757,7 +876,7 @@ private struct NativeQuantAdviceView: View {
             if showsAmounts { Text(action.amountText).monospacedDigit().frame(width: 104, alignment: .trailing) }
         }
         .padding(.horizontal, 10)
-        .frame(minHeight: showsAmounts ? 38 : 28)
+        .frame(minHeight: showsAmounts ? 52 : 42)
         .contentShape(Rectangle())
     }
 }
@@ -778,7 +897,7 @@ private struct NativeQuantWeightCell: View {
                                 .frame(width: geometry.size.width * min(max(weight, 0), 1))
                         }
                     }
-                }.frame(width: 48, height: 4).accessibilityHidden(true)
+                }.frame(width: 68, height: 6).accessibilityHidden(true)
                 Text(weight.map(NativeQuantFormat.percent) ?? "—").monospacedDigit()
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -822,14 +941,13 @@ private struct NativeQuantResultView: View {
                     .menuStyle(.borderlessButton).fixedSize()
             }.font(NativeStyle.FontRole.body)
             if let exportError { Text(exportError).font(NativeStyle.FontRole.caption).foregroundStyle(AssetTheme.accentOrange) }
-            HStack(alignment: .firstTextBaseline, spacing: 24) {
+            HStack(alignment: .center, spacing: 14) {
                 metric("总收益", value: NativeQuantFormat.percent(record.totalReturn), primary: true)
-                Spacer(minLength: 0)
+                Divider().frame(height: 32)
                 metric("年化收益", value: record.annualizedReturn.map(NativeQuantFormat.percent) ?? "—")
                 metric("最大回撤", value: NativeQuantFormat.percent(record.maxDrawdown))
                 metric("夏普比率", value: record.sharpeRatio.map { $0.formatted(.number.precision(.fractionLength(2))) } ?? "—")
-            }
-            Divider()
+            }.padding(16).background(NativePalette.inspectorWash, in: RoundedRectangle(cornerRadius: 12))
             HStack {
                 Picker("图表", selection: $chartMode) {
                     Text("净值").tag("value")
@@ -1007,9 +1125,9 @@ private struct NativeQuantResultView: View {
     private func metric(_ label: String, value: String, primary: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(NativeStyle.FontRole.micro).foregroundStyle(NativeHomeStyle.secondary)
-            Text(value).font(primary ? .system(size: 24, weight: .medium) : NativeStyle.FontRole.metric).monospacedDigit()
+            Text(value).font(primary ? .system(size: 28, weight: .semibold) : NativeStyle.FontRole.metric).monospacedDigit()
                 .foregroundStyle(primary ? NativeHomeStyle.accent : NativeHomeStyle.text).lineLimit(1).minimumScaleFactor(0.7)
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -138,6 +138,7 @@ enum NativePalette {
     static let sidebar = adaptive(light: 0xF3F4F6, dark: 0x25272B)
     static let surface = adaptive(light: 0xF5F6F8, dark: 0x25282D)
     static let line = adaptive(light: 0xE1E3E7, dark: 0x393C42)
+    static let inspectorWash = adaptive(light: 0xFAF5ED, dark: 0x302C26)
     static let softGold = adaptive(light: 0xF4EFE4, dark: 0x3C3425)
     static let accent = adaptive(light: 0x9C7B38, dark: 0xD2AE68)
     static let text = adaptive(light: 0x20242B, dark: 0xECEEF2)
@@ -247,7 +248,9 @@ enum NativeWindowCapture {
     static func png(_ window: NSWindow) -> Data? {
         guard let view = window.contentView?.superview ?? window.contentView,
               let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
-        view.cacheDisplay(in: view.bounds, to: bitmap)
+        window.effectiveAppearance.performAsCurrentDrawingAppearance {
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+        }
         return bitmap.representation(using: .png, properties: [:])
     }
 }

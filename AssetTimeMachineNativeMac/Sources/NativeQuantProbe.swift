@@ -188,6 +188,23 @@ enum NativeQuantProbe {
             try? await Task.sleep(for: .milliseconds(1200))
             emit(window: window, page: "quant-\(route)")
         }
+        if arguments.contains("-macQuantConfigurationTour") {
+            let original = store.config
+            for kind in [BacktestRecordKind.allocation, .dca, .advanced] {
+                store.show(kind)
+                if kind == .advanced {
+                    store.config.templateID = "custom"
+                    store.config.mode = .ruleBased
+                    store.config.startDate = Calendar.current.date(byAdding: .year, value: -1, to: .now)
+                    store.config.endDate = .now
+                }
+                try? await Task.sleep(for: .milliseconds(850))
+                emit(window: window, page: "quant-edit-\(kind.rawValue)")
+                store.route = "records"
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            store.config = original
+        }
         store.route = "overview"
         if arguments.contains("-macQuantAppearanceTour") {
             let appearance = NSApp.appearance

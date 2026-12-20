@@ -423,12 +423,15 @@ struct NativeRecordsView: View {
             header
             HStack(spacing: NativeStyle.Space.lg) {
                 metric("净资产", value: total(.financial) + total(.physical) - total(.liability), emphasized: true)
-                Rectangle().fill(NativeHomeStyle.line).frame(width: 0.5, height: 18)
+                Rectangle().fill(NativeHomeStyle.line).frame(width: 0.5, height: 32)
                 metric("总资产", value: total(.financial) + total(.physical))
-                Rectangle().fill(NativeHomeStyle.line).frame(width: 0.5, height: 18)
+                Rectangle().fill(NativeHomeStyle.line).frame(width: 0.5, height: 32)
                 metric("负债", value: total(.liability))
                 Spacer(minLength: 0)
-            }.padding(.vertical, 12)
+            }
+            .padding(14)
+            .background(NativePalette.inspectorWash, in: RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 12)
             if editor.snapshotID != nil {
                 VStack(spacing: 0) {
                     columnHeadings
@@ -558,9 +561,10 @@ struct NativeRecordsView: View {
         }.frame(height: 30)
     }
     private func metric(_ title: String, value: Double, emphasized: Bool = false) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: NativeStyle.Space.sm) {
+        VStack(alignment: .leading, spacing: 4) {
             Text(AppLocalization.string(title)).font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
-            Text(money(value)).font(emphasized ? NativeStyle.FontRole.bodyStrong : NativeStyle.FontRole.body).monospacedDigit()
+            Text(money(value)).font(.system(size: emphasized ? 22 : 17, weight: .semibold)).monospacedDigit()
+                .foregroundStyle(emphasized ? NativePalette.accent : NativePalette.text)
                 .financialPrivacy()
                 .lineLimit(1).minimumScaleFactor(0.75)
                 .contentTransition(reduced ? .opacity : .numericText())
@@ -589,7 +593,7 @@ struct NativeRecordsView: View {
                     }
                 } label: {
                     HStack(spacing: NativeStyle.Space.sm) {
-                        Text(group.displayName).fontWeight(.medium)
+                        Text(group.displayName).font(NativeStyle.FontRole.bodyStrong).foregroundStyle(NativePalette.text)
                         Text("(\(filled.count))").foregroundStyle(NativeHomeStyle.secondary)
                         Spacer()
                         Text(total(group).formatted(.number.precision(.fractionLength(2)))).monospacedDigit()
@@ -598,7 +602,7 @@ struct NativeRecordsView: View {
                         Image(systemName: "chevron.down").rotationEffect(.degrees(collapsedGroups.contains(group) ? -90 : 0))
                             .foregroundStyle(NativeHomeStyle.secondary).frame(width: 22)
                     }.font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                        .padding(.horizontal, 12).frame(height: NativeStyle.Layout.ledgerGroupHeight)
+                        .padding(.horizontal, 12).frame(height: 32).background(NativePalette.inspectorWash)
                         .contentShape(Rectangle())
                 }.buttonStyle(.plain).accessibilityLabel(AppLocalization.format("%@，%@", group.displayName, AppLocalization.string(collapsedGroups.contains(group) ? "展开" : "收起")))
                 if !collapsedGroups.contains(group) {
@@ -616,7 +620,7 @@ struct NativeRecordsView: View {
                                 Text(AppLocalization.format("零余额 (%d)", zeroBalances.count))
                                 Spacer()
                             }.font(NativeStyle.FontRole.caption).foregroundStyle(NativeHomeStyle.secondary)
-                                .padding(.horizontal, NativeStyle.Space.sm).frame(height: NativeStyle.Layout.ledgerRowHeight)
+                                .padding(.horizontal, NativeStyle.Space.sm).frame(height: 34)
                         }.accessibilityLabel(AppLocalization.format("%@，零余额，%@", group.displayName, AppLocalization.string(expandedZeroGroups.contains(group) ? "收起" : "展开")))
                         if expandedZeroGroups.contains(group) {
                             VStack(spacing: 0) { ForEach(zeroBalances) { accountRow($0) } }
@@ -782,9 +786,9 @@ private struct NativeLedgerRow: View {
                 if dirty { Circle().fill(NativeHomeStyle.accent).frame(width: 3, height: 3) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             if row.method == .directAmount {
-                Text("—").foregroundStyle(NativePalette.secondary.opacity(0.6))
+                Color.clear.accessibilityHidden(true)
                     .padding(.horizontal, 7).frame(width: columns.quantity, alignment: .trailing)
-                Text("—").foregroundStyle(NativePalette.secondary.opacity(0.6))
+                Color.clear.accessibilityHidden(true)
                     .padding(.horizontal, 7).frame(width: columns.unitPrice, alignment: .trailing)
                 field("金额", text: $draft.amount, width: columns.amount)
             } else {
@@ -806,10 +810,10 @@ private struct NativeLedgerRow: View {
                     .animation(NativeStyle.Motion.records(reduced), value: amountPreview)
             }
             Menu { Button("删除资产项目", role: .destructive, action: delete).disabled(!canDelete) }
-                label: { Image(systemName: "ellipsis").foregroundStyle(NativeHomeStyle.secondary).opacity(active ? 1 : 0.3).frame(width: NativeLedgerColumns.menuWidth, height: 26) }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                label: { Image(systemName: "ellipsis").foregroundStyle(NativeHomeStyle.secondary).frame(width: NativeLedgerColumns.menuWidth, height: 26) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).opacity(active ? 1 : 0.45).fixedSize()
                 .accessibilityLabel(AppLocalization.format("%@ 操作", row.name))
-        }.font(NativeStyle.FontRole.body).padding(.horizontal, NativeLedgerColumns.horizontalInset).frame(height: NativeStyle.Layout.ledgerRowHeight)
+        }.font(NativeStyle.FontRole.body).padding(.horizontal, NativeLedgerColumns.horizontalInset).frame(height: 34)
             .background(active ? NativePalette.softGold : (alternating ? NativePalette.surface.opacity(0.55) : .clear))
             .onHover { hovered = $0 }
             .animation(NativeStyle.Motion.records(reduced), value: active)
@@ -983,107 +987,102 @@ struct NativeSettingsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("账户与同步").font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-                    Button(action: openCloudSync) {
-                        HStack(spacing: 10) {
-                            Image(systemName: cloud.indicatorState.cloudSymbolName)
-                                .foregroundStyle(cloud.indicatorState.symbolColor).frame(width: 22)
-                            Text("云同步")
-                            Spacer(minLength: 12)
-                            Text(cloud.currentUser.map { $0.displayName + " · " + cloud.indicatorLabel } ?? cloud.indicatorLabel)
-                                .foregroundStyle(NativePalette.secondary).lineLimit(1).truncationMode(.middle)
-                            Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                        }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain).accessibilityLabel("云同步")
-                        .accessibilityValue(cloud.indicatorLabel)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                    Text("账户与同步").font(NativeStyle.FontRole.section)
+                    VStack(spacing: 0) {
+                        Button(action: openCloudSync) {
+                            HStack(spacing: 10) {
+                                Image(systemName: cloud.indicatorState.cloudSymbolName)
+                                    .foregroundStyle(cloud.indicatorState.symbolColor).frame(width: 22)
+                                Text("云同步")
+                                Spacer(minLength: 12)
+                                Text(cloud.currentUser.map { $0.displayName + " · " + cloud.indicatorLabel } ?? cloud.indicatorLabel)
+                                    .foregroundStyle(NativePalette.secondary).lineLimit(1).truncationMode(.middle)
+                                Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
+                            }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain).accessibilityLabel("云同步")
+                            .accessibilityValue(cloud.indicatorLabel)
+                    }.background(NativePalette.inspectorWash, in: RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(AppLocalization.string("外观")).font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-                    HStack(spacing: 10) {
-                        Image(systemName: "circle.lefthalf.filled").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("外观"))
-                        Spacer()
-                        Picker(AppLocalization.string("外观"), selection: $appearanceMode) {
-                            Text(AppLocalization.string("跟随系统")).tag("system")
-                            Text(AppLocalization.string("日间白金")).tag("light")
-                            Text(AppLocalization.string("深色金")).tag("dark")
-                        }.labelsHidden().frame(width: 160)
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
-                    HStack(spacing: 10) {
-                        Image(systemName: "paintpalette").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("涨跌配色"))
-                        Spacer()
-                        Picker(AppLocalization.string("涨跌配色"), selection: $changeColorRaw) {
-                            ForEach(AssetChangeColorScheme.allCases) { Text($0.title).tag($0.rawValue) }
-                        }.labelsHidden().frame(width: 160)
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
-                    HStack(spacing: 10) {
-                        Image(systemName: "globe").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("语言"))
-                        Spacer()
-                        Picker(AppLocalization.string("语言"), selection: Binding(
-                            get: { languageStore.language }, set: { languageStore.select($0) })) {
-                            ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
-                        }.labelsHidden().frame(width: 160)
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
-                    Button(action: openOnboarding) {
+                    Text(AppLocalization.string("外观")).font(NativeStyle.FontRole.section)
+                    VStack(spacing: 0) {
                         HStack(spacing: 10) {
-                            Image(systemName: "book.closed").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                            Text(AppLocalization.string("新手引导"))
+                            Image(systemName: "circle.lefthalf.filled").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("外观"))
                             Spacer()
-                            Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                        }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                            Picker(AppLocalization.string("外观"), selection: $appearanceMode) {
+                                Text(AppLocalization.string("跟随系统")).tag("system")
+                                Text(AppLocalization.string("日间白金")).tag("light")
+                                Text(AppLocalization.string("深色金")).tag("dark")
+                            }.labelsHidden().frame(width: 160)
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                        Divider().padding(.leading, 46)
+                        HStack(spacing: 10) {
+                            Image(systemName: "paintpalette").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("涨跌配色"))
+                            Spacer()
+                            Picker(AppLocalization.string("涨跌配色"), selection: $changeColorRaw) {
+                                ForEach(AssetChangeColorScheme.allCases) { Text($0.title).tag($0.rawValue) }
+                            }.labelsHidden().frame(width: 160)
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                        Divider().padding(.leading, 46)
+                        HStack(spacing: 10) {
+                            Image(systemName: "globe").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("语言"))
+                            Spacer()
+                            Picker(AppLocalization.string("语言"), selection: Binding(
+                                get: { languageStore.language }, set: { languageStore.select($0) })) {
+                                ForEach(AppLanguage.allCases) { Text($0.title).tag($0) }
+                            }.labelsHidden().frame(width: 160)
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                        Divider().padding(.leading, 46)
+                        Button(action: openOnboarding) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "book.closed").foregroundStyle(NativePalette.accent).frame(width: 22)
+                                Text(AppLocalization.string("新手引导"))
+                                Spacer()
+                                Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
+                            }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }.background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(AppLocalization.string("自动化")).font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-                    HStack(spacing: 10) {
-                        Image(systemName: "megaphone").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("资产播报"))
-                        Spacer()
-                        Picker(AppLocalization.string("播报频率"), selection: $notificationInterval) {
-                            ForEach(AssetNotificationService.intervalOptions, id: \.self) { hours in
-                                Text(hours == 24 ? AppLocalization.string("每天一次") : hours == 1 ? AppLocalization.string("每小时") : AppLocalization.format("每 %d 小时", Int(hours))).tag(hours)
+                    Text(AppLocalization.string("自动化")).font(NativeStyle.FontRole.section)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "megaphone").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("资产播报"))
+                            Spacer()
+                            Picker(AppLocalization.string("播报频率"), selection: $notificationInterval) {
+                                ForEach(AssetNotificationService.intervalOptions, id: \.self) { hours in
+                                    Text(hours == 24 ? AppLocalization.string("每天一次") : hours == 1 ? AppLocalization.string("每小时") : AppLocalization.format("每 %d 小时", Int(hours))).tag(hours)
+                                }
+                            }.labelsHidden().frame(width: 120).disabled(!assetNotificationEnabled)
+                            Toggle(AppLocalization.string("资产播报"), isOn: $assetNotificationEnabled).labelsHidden()
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                        Divider().padding(.leading, 46)
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("每日调仓提醒"))
+                            Spacer()
+                            Picker(AppLocalization.string("提醒时间"), selection: $strategyNotificationHour) {
+                                ForEach(AssetNotificationService.strategyHourOptions, id: \.self) { hour in
+                                    Text(String(format: "%02d:00", hour)).tag(hour)
+                                }
+                            }.labelsHidden().frame(width: 120).disabled(!strategyNotificationEnabled)
+                            Toggle(AppLocalization.string("每日调仓提醒"), isOn: $strategyNotificationEnabled).labelsHidden()
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                        Divider().padding(.leading, 46)
+                        HStack(spacing: 10) {
+                            Image(systemName: "chart.line.uptrend.xyaxis").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.string("调仓策略"))
+                            Spacer()
+                            Button(StrategyRebalanceDefaults.template(for: strategyTemplateID)?.title ?? AppLocalization.string("选择策略")) {
+                                showsStrategyLibrary = true
                             }
-                        }.labelsHidden().frame(width: 120).disabled(!assetNotificationEnabled)
-                        Toggle(AppLocalization.string("资产播报"), isOn: $assetNotificationEnabled).labelsHidden()
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
-                    HStack(spacing: 10) {
-                        Image(systemName: "clock").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("每日调仓提醒"))
-                        Spacer()
-                        Picker(AppLocalization.string("提醒时间"), selection: $strategyNotificationHour) {
-                            ForEach(AssetNotificationService.strategyHourOptions, id: \.self) { hour in
-                                Text(String(format: "%02d:00", hour)).tag(hour)
-                            }
-                        }.labelsHidden().frame(width: 120).disabled(!strategyNotificationEnabled)
-                        Toggle(AppLocalization.string("每日调仓提醒"), isOn: $strategyNotificationEnabled).labelsHidden()
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
-                    HStack(spacing: 10) {
-                        Image(systemName: "chart.line.uptrend.xyaxis").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.string("调仓策略"))
-                        Spacer()
-                        Button(StrategyRebalanceDefaults.template(for: strategyTemplateID)?.title ?? AppLocalization.string("选择策略")) {
-                            showsStrategyLibrary = true
-                        }
-                        Button(AppLocalization.string("发送测试提醒")) { sendTestNotification() }.disabled(isSendingTest)
-                    }.padding(.horizontal, 14).frame(minHeight: 44)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                            Button(AppLocalization.string("发送测试提醒")) { sendTestNotification() }.disabled(isSendingTest)
+                        }.padding(.horizontal, 14).frame(minHeight: 44)
+                    }.background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
                     if let text = testMessage ?? notifications.error {
                         Text(text).font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
                     }
@@ -1096,34 +1095,34 @@ struct NativeSettingsView: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(AppLocalization.string("规划")).font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-                    Button { showsExpenses = true } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: "calculator").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                            Text(AppLocalization.string("月开支估算"))
-                            Spacer()
-                            Text(monthlyExpense.formatted(.currency(code: "CNY"))).foregroundStyle(NativePalette.secondary).financialPrivacy()
-                            Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
-                        }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                    Text(AppLocalization.string("规划")).font(NativeStyle.FontRole.section)
+                    VStack(spacing: 0) {
+                        Button { showsExpenses = true } label: {
+                            HStack(spacing: 10) {
+                                Image(systemName: "calculator").foregroundStyle(NativePalette.accent).frame(width: 22)
+                                Text(AppLocalization.string("月开支估算"))
+                                Spacer()
+                                Text(monthlyExpense.formatted(.currency(code: "CNY"))).foregroundStyle(NativePalette.secondary).financialPrivacy()
+                                Image(systemName: "chevron.right").font(NativeStyle.FontRole.caption).foregroundStyle(NativePalette.secondary)
+                            }.padding(.horizontal, 14).frame(minHeight: 44).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }.background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
                 }
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("本机数据").font(NativeStyle.FontRole.captionStrong).foregroundStyle(NativePalette.secondary)
-                    HStack(spacing: 10) {
-                        Image(systemName: "clock.arrow.circlepath").foregroundStyle(NativePalette.secondary).frame(width: 22)
-                        Text(AppLocalization.format("%d 条历史记录", history.summaries.count))
-                        Spacer(minLength: 12)
-                        Button(AppLocalization.string("从 JSON 恢复"), action: importJSON).buttonStyle(.bordered).controlSize(.regular)
-                        Button(AppLocalization.string("导出 JSON")) { exportJSON() }.buttonStyle(.bordered).controlSize(.regular)
-                        if cloud.hasBeforeJSONImportBackup {
-                            Button(AppLocalization.string("导出恢复前备份")) { exportJSON(beforeImport: true) }
-                                .buttonStyle(.bordered).controlSize(.regular)
-                        }
-                    }.padding(.horizontal, 14).frame(minHeight: 48)
-                        .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                    Text("本机数据").font(NativeStyle.FontRole.section)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            Image(systemName: "clock.arrow.circlepath").foregroundStyle(NativePalette.accent).frame(width: 22)
+                            Text(AppLocalization.format("%d 条历史记录", history.summaries.count))
+                            Spacer(minLength: 12)
+                            Button(AppLocalization.string("从 JSON 恢复"), action: importJSON).buttonStyle(.bordered).controlSize(.regular)
+                            Button(AppLocalization.string("导出 JSON")) { exportJSON() }.buttonStyle(.bordered).controlSize(.regular)
+                            if cloud.hasBeforeJSONImportBackup {
+                                Button(AppLocalization.string("导出恢复前备份")) { exportJSON(beforeImport: true) }
+                                    .buttonStyle(.bordered).controlSize(.regular)
+                            }
+                        }.padding(.horizontal, 14).frame(minHeight: 48)
+                    }.background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
                     Group {
                         if let message { Text(message).foregroundStyle(AssetTheme.positive) }
                         if let error { Text(error).foregroundStyle(AssetTheme.negative) }
@@ -1132,7 +1131,7 @@ struct NativeSettingsView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Toggle(AppLocalization.string("隐藏资产金额"), isOn: Binding(get: { !amountsVisible }, set: { amountsVisible = !$0 }))
                     Toggle(AppLocalization.string("后台预览保护"), isOn: $protectsAppSwitcher)
-                }.padding(14).background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
+                }.padding(14).background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
                 HStack(spacing: 16) {
                     Button(AppLocalization.string("帮助与反馈")) { showsSupport = true }
                     Link(AppLocalization.string("隐私政策"), destination: AppSupport.privacy)
@@ -1144,9 +1143,10 @@ struct NativeSettingsView: View {
                     Text("\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"))")
                         .foregroundStyle(NativePalette.secondary)
                 }.padding(.horizontal, 14).frame(minHeight: 44)
-                    .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(NativePalette.line, lineWidth: 0.7))
+                    .background(NativePalette.surface, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(NativePalette.line, lineWidth: 0.7))
             }
+            .toggleStyle(.switch).tint(NativePalette.accent)
             .font(NativeStyle.FontRole.body)
             .frame(maxWidth: 680)
             .padding(NativeStyle.Layout.pageInset)
