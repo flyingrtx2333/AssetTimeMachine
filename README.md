@@ -24,7 +24,7 @@
 - Mac 首页采用侧边栏、资产汇总、走势图、资产构成、财务自由进度与最近记录；其余入口接入现有功能
 - Mac 首次打开可通过 Apple 或已有账号密码登录，也可选择仅在本机使用；Apple 首次登录会自动创建云端账号，本机模式仍可稍后从「设置 → 云同步」登录
 - 原生 Mac 默认窗口为 1050 × 700，最小 820 × 560；Catalyst 完整版的默认窗口为 920 × 640
-- Mac 已通过内部 TestFlight 分发（最新 1.15 (256)），尚未提交 Mac App Store 审核
+- Mac 已通过内部 TestFlight 分发（最新 1.15 (257)），尚未提交 Mac App Store 审核
 
 网站直装版使用 `AssetTimeMachineNativeMac/DirectDistribution.xcconfig` 构建，保留应用组与云同步，并通过网站授权登录。构建时从主工程传入 `MARKETING_VERSION` 和 `CURRENT_PROJECT_VERSION`；分发前须使用 Developer ID 签名、Apple 公证并验证实际安装和登录。此配置不改变 App Store 或本地开发版的签名方式。
 

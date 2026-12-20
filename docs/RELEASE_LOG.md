@@ -1,6 +1,8 @@
 # Historical TestFlight & Operational Release Log
 
-> Archived from root `AGENTS.md` (Builds 152–254). Latest active releases remain in root `AGENTS.md`.
+> Archived from root `AGENTS.md` (Builds 152–254 and Mac build 256). Latest active releases remain in root `AGENTS.md`.
+
+- Previous Native Mac TestFlight (2026-12-19): `1.15 (256)`, App ID `6842266199` (`com.flyingrtx.AssetTimeMachine.mac`), Delivery UUID `cf718c72-9d71-4129-88d7-d5b067b41eea`, source `3b3463bb8fe14baaeb320ffde5b15d4936fd4211`. `BUILD-STATUS: VALID` / `IN_BETA_TESTING` (`flyingrtx`), `.pkg` size `22058874` & MD5 `B05FFAA87227CCB33A8C52D213C74E50` matched, 3 localized notes verified, requires macOS 15.0. Archive: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/Mac-TestFlight-1.15-256`.
 
 - Previous iOS TestFlight (2026-12-15): `1.15 (254)`, Delivery UUID `586e1bf8-de61-4662-ad8f-76f8e11b3fe6`, source `f9dfe8b9e7817932840fa1eecee1ee3ebce2cb7b`. `BUILD-STATUS: VALID` / `IN_BETA_TESTING` (`flyingrtx`), IPA size `17435014` & MD5 `d53a4c6cbe86654e3a9cf6f1ab517b98` matched, 3 localized notes verified. Archive: `/Users/xiangjunsheng/Library/Application Support/AssetTimeMachineReleases/TestFlight-1.15-254`.
 
